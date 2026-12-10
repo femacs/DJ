@@ -499,7 +499,7 @@
                       (nativeGet descriptor "handler_group"))))
                 (when
                   (and
-                    (= (nativeGet descriptor "effect_kind") "accept")
+                    (js-call (js-array "accept" "configure") :includes (nativeGet descriptor "effect_kind"))
                     (nativeGet context "admissionGuard"))
                   (let ((admitted (js-call context :admissionGuard descriptor)))
                     (unless (nativeGet admitted "ok")

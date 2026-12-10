@@ -1,4 +1,5 @@
 (module dj.triggers.sources
+  (import "../connections/configured.eli" configuredConnections)
   (import "../core/native.eli" nativeNullish nativeGet)
   (import "../core/types.eli" sourceContainer sourceReadAction stableJson)
   (import "../core/limits.eli" limits)
@@ -40,7 +41,7 @@
       (when (= (js-length inputs) 0)
         (setq inputs
           (js-call
-            (js-call (nativeGet (nativeGet context "config") "connections") :filter
+            (js-call (configuredConnections context) :filter
               (lambda (connection)
                 (and (not (nativeGet connection "disabled"))
                   (can context "message.read" (js-object :connection_id (nativeGet connection "connection_id")))

@@ -26,7 +26,8 @@
   (defun toolsFromStatus
     (status)
     (js-call
-      (nativeGet status "visible_operations")
+      (js-call (nativeGet status "visible_operations") :filter (lambda (operation)
+        (not (nativeGet (js-call operationCatalog :get operation) "local_credential_input"))))
       :map
       (lambda
         (operation)
@@ -79,7 +80,12 @@
               (js-object))
             :warnings
             (js-array "invalid_result_inspect_original_operation"))))))
+  ;; A stable MCP process may load a newer catalog without restarting. Keep
+  ;; private credential operations out of its dispatch catalog as well as tools/list.
+  (defconst mcpCatalog (new globalThis.Map
+    (js-call (Array/from (js-call operationCatalog :entries)) :filter
+      (lambda (entry) (not (nativeGet (aref entry 1) "local_credential_input"))))))
   (defconst mcpRuntime (js-object
-    :catalog operationCatalog :digest operationCatalogDigest
+    :catalog mcpCatalog :digest operationCatalogDigest
     :call callService :tools toolsFromStatus :validate validateResult))
   (export mcpRuntime toolsFromStatus toolName validateResult))

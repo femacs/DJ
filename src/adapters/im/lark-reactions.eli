@@ -1,4 +1,5 @@
 (module dj.adapters.im.lark-reactions
+  (import "../../connections/configured.eli" configuredConnections)
   (import "../../core/native.eli" nativeGet nativeTypeOf NativeNumber nativeEncodeURIComponent)
   (import "../../application/context.eli" nativeCallContext must)
   (import "../../core/types.eli" hashValue)
@@ -69,7 +70,7 @@
     ;; Shared app-scoped or mapped user identity catches a user's reaction on the bot path.
     (let* ((operator (nativeGet (nativeGet event "reaction") "operator"))
       (target (nativeGet event "sender")) (interaction (nativeGet event "interaction"))
-      (connections (nativeGet (nativeGet application "config") "connections" (js-array config)))
+      (connections (configuredConnections application (js-array config)))
       (self-actor (or (nativeGet operator "is_self")
         (and (= (nativeGet operator "kind") "human")
           (js-call connections :some (lambda (candidate)

@@ -112,6 +112,11 @@ metadata:
 | 6 | 每个逻辑变更先生成并保存idempotency_key；重放保持相同键和输入 | 超时先operation.get查原操作，再按resource_refs读取outbound/delivery；not_found不证明未执行，unknown先reconcile，不换键、工具或目标重发 |
 | 7 | 按结构化code、effect_state、field_errors及next_actions处理确定事实 | 不靠错误文案猜结果，不绕过hold/refuse/permission_pending；普通Agent不调用或自动批准operator-only resolve |
 
+## 国内飞书应用机器人接入
+
+- 使用 [飞书机器人接入](references/clients.md#国内飞书应用机器人接入) 的本机 CLI 路径。首次接入时通过私有标准输入提供 App ID 和 App Secret，后续可只传 App ID。不要把凭据写进消息、MCP、订阅规则或命令参数。
+- 接入返回稳定的 `connection_id`。先查看 `connection.probe` 的事件连接，再用已登记的接收目标与准确的会话来源执行订阅预览和提交。
+
 ## Lark 实时订阅规格
 
 - specification: 正式需求固定为0001“Lark实时收件、本人收发与订阅通知”；简明操作边界见[实时订阅与本人身份](references/user-inbox.md)。开始接线先核对服务能力，不把规格文档当作已实现证明。

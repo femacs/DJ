@@ -377,8 +377,9 @@
             kind
             :help
             (nativeGet options "help" (operationHelp name input-properties effect kind))
+            :local_credential_input (nativeGet options "local_credential_input" false)
             :read_only
-            (not mutation)
+            (not (or mutation (= effect "configure")))
             :destructive
             (or (= name "instance.stop") (js-call name :endsWith ".delete"))
             :output_schema
@@ -396,6 +397,12 @@
     (js-array)
     (js-object :filters (objectSchema (js-object :platform idSchema :state idSchema)))
     (js-object :page t))
+  (addOperation
+    "connection.enroll_feishu" "connections" (js-array "app_id")
+    (js-object :app_id (js-object :type "string" :pattern "^cli_[A-Za-z0-9]{1,64}$")
+      :app_secret (js-object :type "string" :minLength 1 :maxLength 256 :writeOnly t))
+    (js-object :effect "configure" :action "connection.enroll" :local_credential_input t
+      :help "验证并保存国内飞书机器人，通过本机 DJ CLI 私有标准输入提供 App Secret；省略 App Secret 则复用已保存配置。只返回连接状态，不创建订阅。"))
   (js-call
     (js-array "get" "probe")
     :forEach

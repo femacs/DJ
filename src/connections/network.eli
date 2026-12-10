@@ -1,4 +1,5 @@
 (module dj.connections.network
+  (import "./configured.eli" configuredConnections)
   (import "../core/native.eli" nativeGet nativeTypeOf)
   (defun sameReplyNetwork (source destination)
     (and source destination (not (nativeGet source "disabled")) (not (nativeGet destination "disabled"))
@@ -15,7 +16,7 @@
       (brand (nativeGet source "brand" nil))
       (tenant (nativeGet address "tenant_ref" (nativeGet source "tenant_ref" nil))))
       (when (and (not tenant) (= platform "lark"))
-        (let ((configured (nativeGet (nativeGet context "config") "connections"))
+        (let ((configured (configuredConnections context))
           (found nil) (ambiguous false))
           (when (Array/isArray configured)
             (js-call configured :forEach (lambda (item)
@@ -68,7 +69,7 @@
                               (= (nativeGet route "source_identity_revision") source-rev)
                               (= (nativeGet route "reply_identity_revision") conn-rev)))))))))))))))))
   (defun canonicalReactionActor (context source actor)
-    (let* ((configured (nativeGet (nativeGet context "config") "connections"))
+    (let* ((configured (configuredConnections context))
       (repository (nativeGet context "repository"))
       (matched nil))
       (when (and actor (Array/isArray configured))

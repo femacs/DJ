@@ -402,11 +402,12 @@
       (t
         (let*
           ((descriptor (js-call operationCatalog :get operation))
-            (schema (nativeGet descriptor "input_schema")))
+            (schema (nativeGet descriptor "input_schema"))
+            (private-input (nativeGet descriptor "local_credential_input")))
           (str
             "dj "
             (js-call operation :replaceAll "." " ")
-            " --json --input FILE\n"
+            (if private-input " --json --input -\n" " --json --input FILE\n")
             (nativeGet descriptor "help")
             "\nPermission: "
             (nativeGet descriptor "action")
@@ -426,7 +427,9 @@
             (JSON/stringify (nativeGet descriptor "limit_refs" (js-array)))
             "\nInput schema:\n"
             (JSON/stringify schema nil 2)
-            "\nAcceptance is not native completion. On transport uncertainty, inspect operation.get using the original operation and idempotency_key; then follow typed resource_refs.\n")))))
+            (if private-input
+              "\n若请求结果不确定，可只传 App ID 查看是否已保存，或从私有标准输入重新提交正确的 App Secret。用 connection.probe 查看长连接状态。\n"
+              "\nAcceptance is not native completion. On transport uncertainty, inspect operation.get using the original operation and idempotency_key; then follow typed resource_refs.\n"))))))
   (defun humanResult
     (result)
     (let* ((data (nativeGet result "data")) (items (nativeGet data "items")))

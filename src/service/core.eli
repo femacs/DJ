@@ -33,6 +33,7 @@
   (import "../messaging/recovery.eli" :as MessageRecovery)
   (import "../adapters/im/lark.eli" createReadLimiter)
   (import "../connections/manager.eli" createConnectionManager)
+  (import "../connections/feishu-enrollment.eli" createFeishuEnrollment loadManagedFeishu)
   (import "../adapters/agent/opencode-http.eli" createOpenCodePort)
   (import "../adapters/agent/gateway-port.eli" createGatewayPort)
   (import "../adapters/agent/desktop.eli" createDesktopPort)
@@ -143,6 +144,7 @@
             globalThis.Map
             (if (nativeGet host "im_ports") (js-call (nativeGet host "im_ports") :entries) (js-array))))
         (put ports :connections nil)
+        (put base :enrollFeishu (createFeishuEnrollment base))
         (put runtime :lark_limiter (createReadLimiter (nativeGet ports "clock")))
 
 
@@ -280,7 +282,7 @@
     (js-call (Array/from (js-call agent-ports :entries)) :forEach (lambda (entry)
       (js-call loaded :push (mountPort rack (str "agent:" (aref entry 0)) agent-ports (aref entry 0) (lambda () (aref entry 1))))))
     (await (Promise/all loaded))
-    (put ports :connections (createConnectionManager (nativeGet config "connections") ports im-ports rack))
+    (put ports :connections (createConnectionManager (nativeGet base "active_connections") ports im-ports rack))
     (await (js-call (nativeGet ports "connections") :assemble)))))
 (setq installHandlers (async
             ()
@@ -342,6 +344,7 @@
                       (put runtime :state "failed")
                       (progn (setq djReturn2Value prepared) (throw djReturn2Token))))
                   (setq static-fingerprint (configurationShape config))
+                  (put base :active_connections (js-call (nativeGet config "connections") :slice))
                   (put runtime :startup_stage "open_store")
 (let ((opened (openStore (nativeGet config "storage"))))
                     (unless (nativeGet opened "ok")
@@ -390,7 +393,8 @@
                     (createHandleAuthority
                       (js-object :records (nativeGet (nativeGet base "repository") "handleRecords"))))
                   (put runtime :startup_stage "seed_configuration")
-(must (seedConfiguration base))
+                  (await (loadManagedFeishu base))
+                  (must (seedConfiguration base))
                   (await (assemblePorts))
                   (await (installHandlers))
                   (let ((unique (new globalThis.Set)))

@@ -10,6 +10,7 @@
     "tests/integration/lifecycle.test.eli",
     "tests/integration/delivery.test.eli",
     "tests/integration/im.test.eli",
+    "tests/integration/feishu-enrollment.test.eli",
     "tests/integration/agent.test.eli",
     "tests/integration/interfaces.test.eli",
     "tests/integration/mcp-http.test.eli",

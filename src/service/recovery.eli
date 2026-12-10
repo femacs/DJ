@@ -14,6 +14,7 @@
   (import "../lifecycle/gates.eli" releaseSlot supportsNativeEpochRefresh)
   (import "../policy/registry.eli" reconcilePrincipals)
   (import "./ownership.eli" ownerGuard)
+  (import "../connections/configured.eli" configuredConnections)
   (defconst knownTools
     (js-array "opencode" "pi" "codex" "claude" "cursor" "antigravity" "kimi" "dsh" "openclaw" "hermes"))
   (defun connectionIdentity
@@ -32,6 +33,21 @@
           "source_delivery"
           "event_app_id"
           "event_subject_id"))))
+  (defun seedConnection (repository configured)
+    (let* ((id (nativeGet configured "connection_id"))
+           (old (js-call repository :get "connections" id))
+           (fingerprint (connectionIdentity configured))
+           (record (Object/assign (js-object) configured
+                     (js-object :state "recovering" :identity_fingerprint fingerprint))))
+      (when old
+        (put record :identity_revision
+          (Math/max (nativeGet configured "identity_revision")
+            (if (= (nativeGet old "identity_fingerprint") fingerprint)
+              (nativeGet old "identity_revision")
+              (nextRevision (nativeGet old "identity_revision" (nativeGet old "revision")))))))
+      (put configured :identity_revision (nativeGet record "identity_revision"))
+      (if old (js-call repository :replace "connections" record)
+        (success (js-call repository :insert "connections" record)))))
   (defun seedConfiguration
     (context)
     (inTransaction
@@ -78,38 +94,12 @@
                   (must (js-call repository :replace "tools" record))
                   (js-call repository :insert "tools" record)))))
           (js-call
-            (nativeGet config "connections")
+            (configuredConnections context)
             :forEach
             (lambda
               (configured)
-              (let*
-                ((id (nativeGet configured "connection_id"))
-                  (old (js-call repository :get "connections" id))
-                  (fingerprint (connectionIdentity configured))
-                  (record
-                    (Object/assign
-                      (js-object)
-                      configured
-                      (js-object :state "recovering" :identity_fingerprint fingerprint))))
-                (js-call connection-ids :add id)
-                (when old
-                  (if (= (nativeGet old "identity_fingerprint") fingerprint)
-                    (put
-                      record
-                      :identity_revision
-                      (Math/max
-                        (nativeGet configured "identity_revision")
-                        (nativeGet old "identity_revision")))
-                    (put
-                      record
-                      :identity_revision
-                      (Math/max
-                        (nativeGet configured "identity_revision")
-                        (nextRevision (nativeGet old "identity_revision" (nativeGet old "revision")))))))
-                (put configured :identity_revision (nativeGet record "identity_revision"))
-                (if old
-                  (must (js-call repository :replace "connections" record))
-                  (js-call repository :insert "connections" record)))))
+              (js-call connection-ids :add (nativeGet configured "connection_id"))
+              (must (seedConnection repository configured))))
           (js-call
             (nativeGet config "managed_profiles")
             :forEach
@@ -584,7 +574,7 @@
         )(catch djReturn2Error
           (if (eq djReturn2Error djReturn2Token) djReturn2Value (throw djReturn2Error))))))
   (export
-    seedConfiguration
+    seedConfiguration seedConnection
     recoverLedger
     recoverState
     verifyExisting

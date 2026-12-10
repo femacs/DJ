@@ -133,3 +133,19 @@ DJ外发的精确原生消息不会因自己进入私聊、引用或话题而再
 - **公用本机/Electron 重发现**：原 `(pid, birth)` 退出后，公用层按各适配器最小身份声明核验唯一同 UID 新进程、父进程、Electron 目标窗口、私有 manifest 或唯一 loopback 监听端口/Unix socket，并在缓存前二次复核进程身份以闭合 PID 复用竞态；内存态临时凭据/叶证书绝不写入配置、SQLite 或日志，多实例或多窗口歧义统一 fail-closed 拒绝，绝不自动启动客户端。
 - **读侧观测与写侧栅栏分离**：`probe` / `probeInstance` 核验同一实例、命名空间、工作区与准确 `native_session_id` 并返回新 `instance_epoch`；`submit`、`create`、`rename` 与游标读取在刷新后严格执行 `expected_epoch` 栅栏。
 - **主动探测与待投恢复共享**：运行期可直接调用 `agent.probe` 或 `session.probe` 刷新原会话观测与当前绑定，也可由待投调度自动恢复；启动离线导致的 `recovery` 门禁可自动开放，显式停止门禁保持关闭。无需手工重跑 `native configure`、重启 DJ、rebind 或重建订阅；失效短期引用重新 `session.resolve`，历史投递快照不改，`accepted` / `unknown` 绝不盲重发。`instance_not_ready` 表示当前实例未就绪，`stale_reference` 表示标识不一致，不能一概解释成客户端正在停止。
+
+## 国内飞书应用机器人接入
+
+`dj connection enroll_feishu` 通过本机私有 Unix socket 动态接入国内飞书自建应用的机器人。检查 `dj status --json` 中当前调用主体的 `connection.enroll_feishu` 权限。管理员可以仅给获准主体配置授权，例如 `{"action":"connection.enroll","resources":["feishu-cli_EXAMPLE"]}`。接入后的机器人适用本机 DJ 的已配置 IM 账号访问规则，接入权只应授予获准把机器人加入该服务的主体。
+
+首次使用时，把 `app_id` 和 `app_secret` 放进当前用户拥有、权限为 `0600` 的私有 JSON 输入文件，再重定向给 CLI。AI 已有获准读取的凭据文件时直接重定向，无需读取或打印内容。
+
+```sh
+dj connection enroll_feishu --json --input - < "$FEISHU_ENROLLMENT_INPUT"
+```
+
+输入 JSON 也可以只有 `app_id`，此时复用已经保存的配置。每次包含 `app_secret` 都由国内飞书重新验证，失败时保留已有配置。同一 App ID 校验通过后继续使用原连接 ID 和订阅，DJ 将最新的有效凭据保存在配置目录的私有 `managed-feishu/` 中，服务重启时自动装载。凭据只进入私有标准输入，不通过聊天、MCP、订阅、命令参数或规则传递。
+
+1. 用返回的 `connection_id` 调 `connection.probe`，确认 `event_source.state` 为 `connected`。接入成功表示已核实机器人身份并保存配置。事件连接还需要应用发布并启用长连接和接收消息事件。
+2. 如该 App ID 已有外部进程在接收飞书事件，先与操作者定好切换时间，再启用 DJ 的接收。飞书可能把事件分给任一连接。
+3. 确认接收工具实例已登记、目标会话可投递。用相同的 `connection_id` 精确解析目标群或话题，按 Skill 的接线顺序使用 `subscription.preview` 和 `subscription.set`。修改订阅时保留已有规则和修订号。

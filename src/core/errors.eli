@@ -11,6 +11,8 @@
         "A valid transport credential is required."
         :forbidden
         "The current principal is not authorized for this operation."
+        :feishu_credentials_rejected
+        "飞书拒绝了此应用凭据或未返回可核实的机器人身份。"
         :recipient_opted_out
         "收件人已退订，DJ 未发送。请尊重其选择，不要重试或改用其他账号、工具或渠道发送；只有收件人主动恢复接收后才可再次联系。"
         :recipient_blocked

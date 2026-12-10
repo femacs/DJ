@@ -1,0 +1,6 @@
+(module dj.connections.configured
+  (import "../core/native.eli" nativeGet)
+  (defun configuredConnections (context &optional fallback)
+    (nativeGet context "active_connections"
+      (nativeGet (nativeGet context "config") "connections" fallback)))
+  (export configuredConnections))

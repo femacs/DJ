@@ -77,6 +77,11 @@
                 (throw (new globalThis.TypeError "IM receive returned a different connection"))))
             value)))))
       (Object/freeze (js-object :assemble assemble :get get :route route :dispatch dispatch
+        :register (async (connection)
+          (let ((id (nativeGet connection "connection_id")))
+            (unless (js-call records :has id)
+              (js-call records :set id (Object/freeze (Object/assign (js-object) connection))))
+            (await (funcall assemble))))
         :initialize (lambda (context)
           (js-call records :forEach (lambda (connection id)
             (let ((port (funcall get id)))

@@ -314,7 +314,9 @@
           (expect (nativeGet status "operation_catalog_digest"))
           :toMatch
           (new globalThis.RegExp "^[a-f0-9]{64}$"))
-        (js-call (expect (js-length (nativeGet status "visible_operations"))) :toBe 109)))
+        (let ((visible (nativeGet status "visible_operations")))
+          (js-call (expect (js-length visible)) :toBe 110)
+          (js-call (expect (js-call visible :includes "connection.enroll_feishu")) :toBe t))))
     closeFixture)
   (import "../support/process.eli" spawnFixture closeProcess until)
   (import "../support/entries.eli" callCli createMcpClient)

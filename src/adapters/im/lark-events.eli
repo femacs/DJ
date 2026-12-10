@@ -89,7 +89,7 @@
            (application nil) (inbox nil) (socket nil) (running nil) (closed false)
            (ready false) (state "connecting") (reason "event_connecting") (permissions (js-object))
            (last-received nil) (last-reaction nil) (notice-checked false) (notice-status (js-object :state "not_requested")) (timer nil) (heartbeat nil) (request-abort nil) (stop nil) (loop nil)
-           (signal nil) (reported nil) (capabilities (Object/assign (js-object) (nativeGet base "capabilities")
+           (signal nil) (reported nil) (retry-wake nil) (capabilities (Object/assign (js-object) (nativeGet base "capabilities")
              (js-object :replay "bounded_unacknowledged" :ack_control t :receive_events "supported"))))
       (setq inbox (createLarkEventInbox config (async (native)
         (let* ((header (nativeGet native "header")) (type (nativeGet header "event_type"))
@@ -121,6 +121,7 @@
         (setq closed t ready false state "stopped" reason "event_stopped")
         (js-call inbox :stop)
         (when poller (js-call poller :close))
+        (when retry-wake (nativeClearTimeout timer) (funcall retry-wake))
         (when request-abort (js-call request-abort :abort))
         (when socket (js-call socket :close 1000 "service stopping"))))
       (setq loop (async ()
@@ -154,7 +155,9 @@
               (unless (= (nativeGet wire "code") 0)
                 (setq permissions (js-object :native_code (nativeGet wire "code") :required_events (js-array "im.message.receive_v1")))
                 (setq reason "event_api_rejected")
-                (when (js-call (js-array 403 514) :includes (nativeGet wire "code")) (setq closed t state "blocked"))
+                (when (js-call (js-array 403 514) :includes (nativeGet wire "code"))
+                  (setq state "blocked")
+                  (unless (nativeGet config "managed_credentials") (setq closed t)))
                 (throw (new globalThis.Error "WebSocket endpoint unavailable")))
               (let* ((data (nativeGet wire "data")) (url (new globalThis.URL (nativeGet data "URL")))
                      (suffix (if (= (nativeGet config "brand") "feishu") ".feishu.cn" ".larksuite.com"))
@@ -173,7 +176,7 @@
                 (setq finished (new globalThis.Promise (lambda (resolve)
                   (js-call socket :addEventListener "close" (lambda () (funcall resolve nil)) (js-object :once t)))))
                 (js-call socket :addEventListener "open" (lambda ()
-                  (setq ready t state "connected" reason nil reported nil)
+                  (setq ready t state "connected" reason nil reported nil permissions (js-object))
                   (recordDiagnostic application (js-object :code "lark_websocket_connected" :state state
                     :connection_id (nativeGet config "connection_id") :transport "websocket"))))
                 (js-call socket :addEventListener "error" (lambda () (setq reason "event_network_error") (js-call socket :close)))
@@ -235,13 +238,15 @@
                         :headers (js-array (js-object :key "type" :value "ping")))))
                       (setq next-ping (+ (Date/now) interval))))) 1000))
                 (await finished) (await chain)))
-            (catch failed (unless closed (unless reason (setq reason "event_api_unavailable")) (setq state "disconnected")))
+            (catch failed
+              (unless closed
+                (unless reason (setq reason "event_api_unavailable"))))
             (finally
               (when timer (nativeClearTimeout timer)) (setq timer nil)
               (when heartbeat (nativeClearInterval heartbeat)) (setq heartbeat nil)
               (when socket (js-call socket :close))
               (when (and (not ready) (= reason "event_connecting")) (setq reason "event_endpoint_unavailable"))
-              (when (not closed) (setq state "disconnected"))
+              (unless (or closed (= state "blocked")) (setq state "disconnected"))
               (let ((cause (or reason "event_socket_closed")))
                 (unless (or (= state "stopped") (= reported cause))
                   (setq reported cause)
@@ -249,7 +254,11 @@
                     :connection_id (nativeGet config "connection_id") :transport "websocket" :reason cause
                     :native_code (str (nativeGet permissions "native_code" ""))))))
               (setq socket nil ready false)))
-          (unless closed (await (new globalThis.Promise (lambda (resolve) (setq timer (nativeSetTimeout resolve 3000)))))))))
+          (unless closed
+            (await (new globalThis.Promise (lambda (resolve)
+              (setq retry-wake resolve)
+              (setq timer (nativeSetTimeout resolve (if (= state "blocked") 30000 3000))))))
+            (setq timer nil retry-wake nil)))))
       (Object/assign (js-object) base (js-object :capabilities capabilities :pollDueSources nil
         :initialize (lambda (context)
           (setq application context signal (nativeGet (nativeGet (nativeGet context "runtime") "intake_abort") "signal"))

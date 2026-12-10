@@ -57,6 +57,17 @@
       "exclusive_fields": []
     },
     {
+      "operation": "connection.enroll_feishu",
+      "required_contract": "app_id:FeishuAppId",
+      "optional_contract": "app_secret:Secret",
+      "key_contract": "同一应用复用连接，提供Secret时重新向飞书核验",
+      "output_contract": "稳定连接与安全摘要，无凭据",
+      "valid_arguments": {
+        "app_id": "cli_fixture"
+      },
+      "exclusive_fields": []
+    },
+    {
       "operation": "conversation.list",
       "required_contract": "connection_id:Id",
       "optional_contract": "parent_ref:Ref、P",

@@ -57,6 +57,8 @@ DJ提供准确事实与确定性接口：真实显示标题、工具、实例、
 
 ## 正式规格与接续要求
 
+- 国内飞书机器人动态接入按 [0039](docs/specs/0039-feishu-bot-enrollment.md)。带 Secret 的请求均经原生验证，已确认身份复用稳定连接 ID。凭据留在私有配置，事件健康以探测为准，接收对话和订阅继续走各自接口。
+
 - DJ外发回声按[0032](docs/specs/0032-outbound-echo-suppression.md)：发送前持久预留、原生回执精确识别，收件历史保留但不再次通知；新建话题回执前用原生parent/root处理竞态，不按正文、昵称或整条话题屏蔽。消息证据归messaging/echo，公共触发判断归connections/echo。
 
 - Lark普通群话题创建、已发消息续接及Markdown按[0024](docs/specs/0024-outbound-topic-replies.md)：message.reply从reply_context_id、outbound_id和Lark native_anchor中三选一，reply_in_thread显式创建，content.type=markdown走原生post/md；沿用固定 IM 账号、原消息引用约束、禁收与幂等台账，返回原生话题ID。中文URL路径/锚点完整编码。

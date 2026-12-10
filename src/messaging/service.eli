@@ -1590,6 +1590,13 @@
             (policyOperation context operation args))
           ((= operation "message.reply_context") (currentReplyContext context (nativeGet args "delivery_id")))
           ((= operation "connection.list") (queryConnections context args))
+          ((= operation "connection.enroll_feishu")
+            (let ((enroll (nativeGet context "enrollFeishu")))
+              (if (not enroll) (failure "unavailable")
+                (let ((result (await (funcall enroll context args))))
+                  (when (nativeGet result "ok")
+                    (put result :data (projectConnection context (nativeGet result "data"))))
+                  result))))
           ((js-call (js-array "connection.get" "connection.probe") :includes operation)
             (let
               (
