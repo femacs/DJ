@@ -4,7 +4,7 @@ DJ 可以作为用户级 launchd 服务持续运行。它使用当前用户的�
 
 ## 前提
 
-- macOS arm64；已准备好目录包和 Bun 1.4.4。
+- macOS Apple 芯片或 Intel；准备对应架构的目录包和 Bun 1.4.4。
 - 已按[安装指南](../delivery.md)完成受保护的服务、客户端和凭据配置。
 - 下列命令假定 `dj` 已在 PATH。服务必须使用明确的 Bun 和目录包路径，不能依赖交互 shell 的 PATH。
 
@@ -24,6 +24,8 @@ DJ 可以作为用户级 launchd 服务持续运行。它使用当前用户的�
 | `StandardOutPath` / `StandardErrorPath` | 可设到私有 `logs` 目录；不要将凭据和原始消息写入诊断日志 |
 
 不要复制其他机器的 PID、工作区、原生 endpoint 或凭据。保持 `managed_profiles` 为空，AI 工具接入使用已有进程接口。
+
+若系统 SQLite 低于 3.51.3，在 launchd 的 `EnvironmentVariables` 中设置 `DJ_SQLITE_LIBRARY`，值为与 Bun 同架构的可信 SQLite 动态库绝对路径。配置后以 DJ 状态中的实际 SQLite 版本为准。
 
 ## 启动与检查
 

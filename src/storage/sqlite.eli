@@ -12,11 +12,15 @@
     fsyncSync
     mkdtempSync
     rmdirSync)
-  (import "node:path" resolve dirname)
+  (import "node:path" resolve dirname isAbsolute)
   (import "node:crypto" randomUUID)
   (import "./schema.eli" migrate schemaVersion)
   (import "../core/errors.eli" success failure)
   (import "../core/limits.eli" limits)
+  (let ((library (nativeGet (nativeGet globalThis.process "env") "DJ_SQLITE_LIBRARY")))
+    (when library
+      (unless (and (isAbsolute library) (js-call Database :setCustomSQLite library))
+        (throw (new globalThis.Error "DJ_SQLITE_LIBRARY must identify a loadable absolute SQLite library")))))
   (defun storageFailure () (failure "storage_unavailable"))
   (defun openStore
     (config)

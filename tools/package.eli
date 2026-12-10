@@ -13,6 +13,7 @@
   (import "node:crypto" randomUUID)
   (import "./build.eli" bindCompiler)
   (import "./controller.eli" buildStatusBar)
+  (import "./native-target.eli" requireNativeSlice)
   (import "./connector-entries.eli" writeConnectorEntry writeNativeConnectorBundle)
   (import "./build-inputs.eli" sha256 assertBuildBinding)
   (defun within
@@ -213,12 +214,17 @@
             (nativeGet build "compiler")
             :bun_version
             (nativeGet build "bun_version")
+            :platform (nativeGet build "platform")
+            :arch (nativeGet build "arch")
             :controller (= (nativeGet options "with_controller") t)))
         (build-id (str "dj-" (sha256 (JSON/stringify identity))))
         (output (resolve (or (nativeGet options "output") (str ".local/packages/" build-id))))
         (parent (dirname output))
         (staging nil))
       (await (assertBuildBinding build))
+      (requireNativeSlice "dist/native/dj-process-info")
+      (requireNativeSlice "dist/native/dj-codex-loader")
+      (requireNativeSlice "dist/native/dj-cursor-restart")
       (unless
         (or
           (within (resolve ".local/packages") output)
@@ -344,9 +350,9 @@
                 :version
                 (nativeGet build "bun_version")
                 :platform
-                "darwin"
+                (nativeGet build "platform")
                 :arch
-                "arm64")
+                (nativeGet build "arch"))
               :compiler
               (nativeGet build "compiler")
               :source_identity_sha256

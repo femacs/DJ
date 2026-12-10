@@ -15,7 +15,9 @@
 
 ## 固定工具链
 
-Bun 固定为 1.4.4，目标 macOS arm64。Eliscript 编译器与运行库使用同一份 npm 0.1.3 正式发布包。`bun.lock` 绑定归档完整性，`config/toolchain.lock.json` 固定发布源提交、已安装文件摘要及 stage3 回执。`tools/build.eli` 校验这些值后才编译项目。
+Bun 固定为 1.4.4，分别在 Apple 芯片和 Intel Mac 上用同架构 Bun 原生构建。Eliscript 编译器与运行库使用同一份 npm 0.1.5 正式发布包。`bun.lock` 绑定归档完整性，`config/toolchain.lock.json` 固定发布源提交、已安装文件摘要及 stage3 回执。`tools/build.eli` 校验这些值后才编译项目。
+
+每种架构使用独立的干净检出、依赖目录和构建产物。构建会核对 Bun 和 Swift 助手均为当前芯片的单一 Mach-O 架构，打包只接受本架构的构建清单。
 
 从干净源码检出直接执行：
 

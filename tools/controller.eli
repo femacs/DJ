@@ -3,13 +3,15 @@
   (import "node:fs/promises" readFile)
   (import "node:path" dirname resolve)
   (import "./build-inputs.eli" sha256)
+  (import "./native-target.eli" swiftTarget requireNativeSlice)
   (defasync buildStatusBar (path)
     (unless (= (nativeGet globalThis.process "platform") "darwin") (throw (new globalThis.Error "macOS controller build requires macOS")))
     (let* (
-      (child (Bun/spawn (js-array "xcrun" "swiftc" "-O" "-warnings-as-errors" "-target" "arm64-apple-macosx13.0"
+      (child (Bun/spawn (js-array "xcrun" "swiftc" "-O" "-warnings-as-errors" "-target" (swiftTarget)
         "-framework" "AppKit" "-framework" "CoreServices" "src/host/darwin/status-bar.swift" "-o" path)
         (js-object :stdin "ignore" :stdout "inherit" :stderr "inherit"))))
       (unless (= (await (nativeGet child "exited")) 0) (throw (new globalThis.Error "status bar host build failed")))
+      (requireNativeSlice path)
       (let ((image (Bun/spawn (js-array "sips" "-s" "format" "icns" "docs/pages/assets/dj-mark.svg" "--out"
         (resolve (dirname path) "dj-mark.icns")) (js-object :stdin "ignore" :stdout "ignore" :stderr "inherit"))))
         (unless (= (await (nativeGet image "exited")) 0) (throw (new globalThis.Error "controller app icon conversion failed"))))

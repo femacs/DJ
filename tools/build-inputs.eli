@@ -1,5 +1,5 @@
 (module dj.tools.build-inputs
-  (import "../src/core/native.eli" nativeGet)
+  (import "../src/core/native.eli" NativeBun nativeGet)
   (import "node:fs/promises" readdir readFile)
   (import "node:crypto" createHash)
   (defun sha256
@@ -83,7 +83,10 @@
         (js-call paths :sort))))
   (defasync assertBuildBinding
     (build)
-    (unless (= (nativeGet build "schema_version") 1)
+    (unless (and (= (nativeGet build "schema_version") 1)
+                 (= (nativeGet build "platform") (nativeGet globalThis.process "platform"))
+                 (= (nativeGet build "arch") (nativeGet globalThis.process "arch"))
+                 (= (nativeGet build "bun_version") (nativeGet NativeBun "version")))
       (throw (new globalThis.Error "build manifest absent or incompatible")))
     (let
       ((expected (await (requiredBuildInputs)))

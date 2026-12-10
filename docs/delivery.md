@@ -4,7 +4,7 @@ DJ 是本机常驻消息枢纽。安装服务、接入 IM、绑定 AI 会话和�
 
 ## 1. 准备运行包
 
-运行环境为 macOS arm64 和 Bun 1.4.4。目录包不依赖开发仓库、node_modules、Emacs 或 Eliscript 编译器。
+运行环境为 macOS Apple 芯片或 Intel 和同架构 Bun 1.4.4。目录包不依赖开发仓库、node_modules、Emacs 或 Eliscript 编译器。
 
 解压你实际取得的目录包，核对发布方提供的摘要，以及包内 `package-manifest.json` 的 build_id、文件摘要和运行时要求。本文不固定引用某次本地构建的文件名、字节数或 SHA256。
 

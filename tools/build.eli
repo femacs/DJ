@@ -4,6 +4,7 @@
   (import "node:path" resolve relative)
   (import "./build-inputs.eli" sha256 requiredBuildInputs)
   (import "./process-helper.eli" buildProcessHelper buildCodexLoader buildCursorRestart)
+  (import "./native-target.eli" nativeMacArchitecture requireNativeSlice)
   (defasync readJson (path) (JSON/parse (await (readFile path "utf8"))))
 
   (defasync collectPackageDigests (root folder records)
@@ -22,6 +23,7 @@
     (let* ((lock (await (readJson "config/toolchain.lock.json")))
            (bun (nativeGet lock "bun"))
            (compiler (nativeGet lock "compiler"))
+           (arch (nativeMacArchitecture))
            (root (await (realpath "node_modules/eliscript")))
            (metadata (await (readJson (resolve root "package.json"))))
            (records (js-array)))
@@ -29,8 +31,9 @@
                    (= (nativeGet metadata "version") (nativeGet compiler "version"))
                    (= (nativeGet NativeBun "version") (nativeGet bun "version"))
                    (= (nativeGet globalThis.process "platform") (nativeGet bun "platform"))
-                   (= (nativeGet globalThis.process "arch") (nativeGet bun "arch")))
+                   (nativeGet (nativeGet bun "packages") arch))
         (throw (new globalThis.Error "installed Eliscript or Bun identity does not match the toolchain lock")))
+      (requireNativeSlice (nativeGet globalThis.process "execPath"))
       (await (collectPackageDigests root root records))
       (let* ((digest (sha256 (js-call (js-call records :sort) :join "")))
              (receipt (sha256 (await (readFile (resolve root "dist/stage3-release.json")))))
@@ -164,6 +167,8 @@
               compiler
               :bun_version
               (nativeGet NativeBun "version")
+              :platform "darwin"
+              :arch (nativeGet globalThis.process "arch")
               :built_at
               (js-call (new globalThis.Date) :toISOString))))
         (await

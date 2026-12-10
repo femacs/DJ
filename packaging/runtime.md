@@ -4,11 +4,13 @@
 
 ## 成品与依赖
 
-通过 `bun install --frozen-lockfile` 取得锁定的 Eliscript 0.1.3 与 Bun 依赖。执行 `bun run build:tools`、`bun run build`，再运行 `bun run package:directory`。打包器校验已安装编译器和当前源码、产物摘要，只写入新的私有目录包。详见[开发与打包](https://github.com/liuchong/dj/blob/master/docs/guides/development.md)。
+通过 `bun install --frozen-lockfile` 取得锁定的 Eliscript 0.1.5 与 Bun 依赖。执行 `bun run build:tools`、`bun run build`，再运行 `bun run package:directory`。打包器校验已安装编译器和当前源码、产物摘要，只写入新的私有目录包。详见[开发与打包](https://github.com/liuchong/dj/blob/master/docs/guides/development.md)。
 
 目录包含 `bin/dj`、`connectors/codex/{launch-mcp.sh,mcp.mjs,control.mjs}`、`libexec/{dj-codex-loader,dj-process-info}`（macOS）、`dist/src/{service/main,interfaces/cli,interfaces/mcp,library}.mjs` 及共享 chunks/source map、`dist/build-identity.json`、Skill、两份配置示例、项目 `LICENSE`、第三方 `licenses/` 和 `package-manifest.json`。manifest 记录 build_id、相对文件摘要、固定编译器身份、Bun 版本和生产依赖。SDK/Ajv/语言运行时被打入 ESM；成品不带构建器、测试、编译器、Emacs、node_modules、账号或数据库。source map 的源码名称转换为包内逻辑路径。
 
-目标运行环境为 macOS arm64、Bun 1.4.4；Bun 由可信宿主提供。Codex 使用已有 Desktop IPC，Cursor 使用已有 Desktop Bridge 或显式配置的 native_api 原生版本适配通道；其他工具也必须连接实际运行中的客户端或 CLI 接口。Lark/飞书机器人通过私有 App ID/Secret 与精确 watch 接入；本人身份通过独立 OAuth 凭据使用已授权的官方接收、读取与发送接口。不得新建 Agent 子进程作为消息通道。外部客户端、模型服务和授权不包含在 DJ 包内。包内 `bin/dj` 从 PATH 找 Bun；非交互宿主可直接用确定的 Bun 可执行文件运行对应 ESM。目录可移至其他持久位置，不能依赖构建仓库作为 cwd。
+目标运行环境为 macOS Apple 芯片或 Intel、同架构 Bun 1.4.4；Bun 由可信宿主提供。Codex 使用已有 Desktop IPC，Cursor 使用已有 Desktop Bridge 或显式配置的 native_api 原生版本适配通道；其他工具也必须连接实际运行中的客户端或 CLI 接口。Lark/飞书机器人通过私有 App ID/Secret 与精确 watch 接入；本人身份通过独立 OAuth 凭据使用已授权的官方接收、读取与发送接口。不得新建 Agent 子进程作为消息通道。外部客户端、模型服务和授权不包含在 DJ 包内。包内 `bin/dj` 从 PATH 找 Bun；非交互宿主可直接用确定的 Bun 可执行文件运行对应 ESM。目录可移至其他持久位置，不能依赖构建仓库作为 cwd。
+
+DJ 要求 SQLite 3.51.3 或更新版本以包含 WAL 修复。系统版本低于要求时，在服务环境中设置 `DJ_SQLITE_LIBRARY` 为可信 SQLite 动态库的绝对路径。用 `lipo -archs` 核对库和 Bun 的架构均与运行包一致。Bun 在打开数据库前加载指定库，DJ 仍校验实际 SQLite 版本。目录包不附带系统动态库。
 
 ## Cursor 本机原生通道
 
