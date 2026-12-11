@@ -2,6 +2,8 @@
 
 Lark 的正式收件为官方 WebSocket 直连，读取、发送与回复为官方 HTTPS API 直连。实现使用 Bun 原生 WebSocket、fetch 和本项目有界 protobuf 编解码；不依赖 SDK、Lark CLI、桌面客户端或中转进程。产品行为以 [规格 0001](../specs/0001-lark-realtime-subscriptions.md) 为准。
 
+每条连接的 `connection_mode` 控制收件器何时运行。持续模式始终收件，按需模式随有效订阅启停。两种模式都保留补收断点，详见[账号收件设置](../guides/im-connection-mode.md)。
+
 ## Lark 实时接入
 
 `source_delivery: "events"` 请求 `/callback/ws/endpoint`，使用受保护 `app_id/app_secret` 获取官方 `wss` 地址；处理心跳、分片、连接关闭与重连。仅接受对应平台的官方域名及 TLS。事件 `im.message.receive_v1` 规范化后先提交 `im_event_inbox`，持久提交成功后回原生 ACK。现有 Core 再接收入库、去重、匹配订阅，并向精确原始 AI 会话投递。队列有界，存储失败不确认消息，状态通过 `connection.probe.event_source` 暴露。
@@ -12,6 +14,7 @@ Lark 的正式收件为官方 WebSocket 直连，读取、发送与回复为官�
 {
   "connection_id": "lark-main", "platform": "lark", "brand": "lark",
   "identity": "bot", "credential_ref": "secrets/lark-app.json",
+  "connection_mode": "persistent",
   "source_delivery": "events", "event_scope": "all_authorized",
   "event_app_id": "cli_example", "event_subject_id": "ou_example",
   "tenant_ref": "tenant-main", "account_ref": "account-main", "watches": []

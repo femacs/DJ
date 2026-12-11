@@ -63,4 +63,6 @@ CLI、MCP、GEPO 共用 `connection.list/get/probe`、`conversation.list/resolve
 
 `pushpin` 是可配置主动标记的 emoji 名；`keyboard`/`eyes` 是 DJ 工作/已阅反馈，不添加为自己的触发表情。`delivery.complete` 或显式回复结束后由 DJ 负责清理工作表情，不依赖 AI 最终回答自动外发。
 
-HTTP 默认每分钟一页补收，与实时 socket 分开观察；429 及缺权限显示降级。首次只取最近五分钟，已登记断点恢复分页；不能承诺没有观察过的旧 thread 或离线 reaction 重建，见 [0019](../specs/0019-slack.md)。无实际 workspace 凭据时只完成本地协议集成验收。
+HTTP 默认每分钟一页补收，与实时 socket 分开观察。429 及缺权限时显示降级。已有断点继续原分页；首次为有效订阅补收时以订阅起点为准，无订阅起点的首次窗口回溯最近五分钟。补收依据账号可访问的频道和话题，离线表情事件没有历史补收入库保证。见 [Slack 规格](../specs/0019-slack.md)。
+
+按需账号随有效订阅启停，同一应用里仍在收件的其他账号继续使用共享的 Socket Mode 连接。见[账号收件模式](im-connection-mode.md)。无实际 workspace 凭据时只完成本地协议集成验收。

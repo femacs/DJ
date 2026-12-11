@@ -8,6 +8,7 @@
 | 让 DJ 随 macOS 登录持续运行 | [macOS 常驻服务](guides/macos-service.md) |
 | 直接配置账号到固定 AI 对话 | [固定接线](../skills/dj/references/fixed-routes.md) |
 | 设置 Lark / 飞书消息订阅 | [实时订阅指南](guides/lark-realtime.md) |
+| 选择持续或按需收件，检查断线补收 | [IM 账号收件模式](guides/im-connection-mode.md) |
 | 安装 Skill、配置 MCP 或 GEPO | [客户端接线](../skills/dj/references/clients.md) |
 | 配置 Slack Socket Mode 与补收 | [Slack 接线](guides/slack.md) |
 | 收件人退订、出站黑白名单或单条强制发送 | [收件人选择](guides/recipient-preferences.md) |
@@ -57,6 +58,8 @@
 | [0025 置顶与触发原因](specs/0025-chat-pins-and-trigger-reasons.md) | 消息Pin、指定表情与明确触发依据 |
 | [0026 订阅者模型](specs/0026-subscriber-models-and-opencode.md) | 原生模型参考及OpenCode接入 |
 | [0027 多对多主动订阅](specs/0027-many-to-many-subscribers.md) | 调用身份与接收对话分离、同事件协作提示 |
+| [0039 国内飞书机器人动态接入](specs/0039-feishu-bot-enrollment.md) | 校验、保存和复用机器人凭据 |
+| [0040 IM 账号收件模式](specs/0040-im-connection-mode.md) | 按账号启停、模式变更和离线补收 |
 
 ## 技术与维护
 

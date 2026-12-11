@@ -73,7 +73,9 @@ dj status --client-profile PRIVATE_PROFILE --json
 
 ## 断线和客户端重启
 
-Lark 自动沿持久 HTTP 断点补收，`source_health.state=catching_up` 与 `lag_seconds` 表示尚在追赶；`ready` 只说明收件请求可用，不能据此认定消息收齐。长时间离线的新窗口最多一天，分页、重叠去重及请求预算继续生效。
+先用 `connection.probe` 区分闲置和断线。按需账号没有有效订阅时显示 `intake_requested: false`，收件入口处于待用状态。若原订阅仍有效，网络重连或 DJ 重启后会沿持久断点补收。可用平台与范围见[账号收件模式](im-connection-mode.md#断线补收与排查)。
+
+Lark 自动沿持久 HTTP 断点补收，`source_health.state=catching_up` 与 `lag_seconds` 表示尚在追赶。`ready` 只说明收件请求可用。每个新窗口最多覆盖一天，完成后继续下一窗口，分页、重叠去重及请求预算继续生效。
 
 明确未发送且可重试的 AI 通知自动退避恢复，TTL 到期后不补发。Codex 的 `unknown` 会从原会话 IPC 正向核实完整原输入；查不到仍为 `unknown`，不要换键补投。客户端离线时不会自动启动替代进程，原客户端恢复后继续原队列。完整边界见 [0018](../specs/0018-offline-recovery.md)。
 

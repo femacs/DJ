@@ -34,6 +34,8 @@ dj status --client-profile PRIVATE_PROFILE --json
 
 持续运行可使用 [macOS 常驻服务](guides/macos-service.md)。具体配置与包结构见[运行手册](../packaging/runtime.md)。
 
+在每个 IM 账号上选择[持续或按需收件](guides/im-connection-mode.md)。静态配置省略模式时持续收件。动态接入的飞书机器人默认按需，提交第一条有效订阅后再探测事件连接。
+
 ## 3. 接通 AI 原会话
 
 操作员通过 `catalog.refresh`、`session.resolve/probe` 找到准确实例与原对话，部署普通AI调用profile；接收对话自行核对准确原生ID、discover/register并创建订阅。AI 使用自己的身份调用 `agent.whoami` 核对绑定；不能把 operator token 或其他会话的 profile 交给它。

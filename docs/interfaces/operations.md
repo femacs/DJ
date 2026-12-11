@@ -26,8 +26,9 @@ request_id 可选，用于追踪；所有受理变更要求 idempotency_key。�
 | message.filter.get | 无 | 服务级过滤策略、revision、rules | message.filter.inspect；消息可见性不变 |
 | message.filter.update | expected_revision、rules、idempotency_key | 更新后的完整策略 | message.filter.manage；suppress_trigger；原子替换、持久化 |
 | operation.get | operation_id，或 operation + idempotency_key（二选一） | Operation 状态、resource_refs、当前允许的 safe_result | 仅本主体；重新检查读取权限 |
-| connection.list/get | filters? / connection_id | 安全 Connection | inspect |
-| connection.probe | connection_id | 健康/能力/凭据状态摘要 | inspect；不修改配置 |
+| connection.list/get | filters? / connection_id | 安全 Connection，含 connection_mode、intake_requested | inspect |
+| connection.probe | connection_id | 收件模式、收件需求、事件源及凭据状态摘要 | inspect；不修改配置 |
+| connection.set_mode | connection_id、connection_mode、expected_revision、idempotency_key | 更新后的安全 Connection | connection.mode.manage；持久设置账号收件模式 |
 | conversation.list | connection_id、parent_ref?、limit?、cursor? | 带 conversation_ref、address/摘要的列表 | discover |
 | conversation.resolve | connection_id、chat_id、thread_id（允许 null） | 校验后的 conversation_ref 与摘要 | discover；精确地址，不按标题搜索 |
 | agent.whoami | 无 | principal_id、bound_agent_ids、binding_state | 当前认证事实 |
@@ -80,6 +81,8 @@ agent.discover 继续为登记核对返回 Candidate；agent.list 只列已登�
 订阅和规则分支均可配置 `instruction_policy`。线级说明在前，随后按声明顺序附加命中分支的说明。模板字段为 `{{message.text}}`、`{{event.id}}`、`{{sender.id}}`、`{{source.chat_id}}`、`{{source.thread_id}}`、`{{subscription.target_key}}`、`{{rule.id}}`，最多 32 个占位符。`prompt` 和 `task_template` 分别限制为 8192 UTF-8 字节，渲染任务超过 32768 字节或完整通知超限时阻塞。模板插值中的原消息为数据。
 
 目标已有订阅时，`subscription.preview` 要求当前 `expected_revision`。新目标的修订值为 0。取得有效 `preview_id` 后由 `subscription.set` 提交票据、修订值与幂等键。样例最多 20 条。票据过期或语义发生变化时重新读取当前状态并预览。
+
+可选的 `spec.connection_modes[]` 以 `connection_id`、`connection_mode` 和连接的 `expected_revision` 指定账号模式。只允许修改启用规则中的来源，每个账号至多一项，并要求 `connection.mode.manage`。与订阅一起原子提交，详见[账号收件模式](../guides/im-connection-mode.md)。
 
 ## 消息与查询
 
