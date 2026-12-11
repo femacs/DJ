@@ -146,6 +146,12 @@ dj connection enroll_feishu --json --input - < "$FEISHU_ENROLLMENT_INPUT"
 
 输入 JSON 也可以只有 `app_id`，此时复用已经保存的配置。每次包含 `app_secret` 都由国内飞书重新验证，失败时保留已有配置。同一 App ID 校验通过后继续使用原连接 ID 和订阅，DJ 将最新的有效凭据保存在配置目录的私有 `managed-feishu/` 中，服务重启时自动装载。凭据只进入私有标准输入，不通过聊天、MCP、订阅、命令参数或规则传递。
 
-1. 用返回的 `connection_id` 调 `connection.probe`，确认 `event_source.state` 为 `connected`。接入成功表示已核实机器人身份并保存配置。事件连接还需要应用发布并启用长连接和接收消息事件。
-2. 如该 App ID 已有外部进程在接收飞书事件，先与操作者定好切换时间，再启用 DJ 的接收。飞书可能把事件分给任一连接。
-3. 确认接收工具实例已登记、目标会话可投递。用相同的 `connection_id` 精确解析目标群或话题，按 Skill 的接线顺序使用 `subscription.preview` 和 `subscription.set`。修改订阅时保留已有规则和修订号。
+1. 确认飞书应用已发布并启用长连接及接收消息事件。如同一 App ID 由外部进程收件，按已确认的时点切换接收端。
+2. 确认接收工具实例已登记、目标会话可投递。用返回的 `connection_id` 精确解析目标群或话题，使用 `subscription.preview` 和 `subscription.set`。修改订阅时保留已有规则和修订号。
+3. 提交订阅后用 `connection.probe` 检查 `event_source.state`。动态接入默认按需，等待第一条有效订阅时显示 `idle`。
+
+## IM 账号收件模式
+
+动态接入的飞书机器人默认按需收件。查看 `connection.get` 的 `connection_mode` 和 `intake_requested`，再用 `connection.probe` 核实平台连接与补收状态。按需账号由第一条有效订阅唤醒，最后一条有效订阅结束后停止收件。
+
+已授予 `connection.mode.manage` 的调用者可用 `connection.set_mode` 传 `connection_id`、`connection_mode`、当前连接的 `expected_revision` 和 `idempotency_key`。建订阅时也可在 `subscription.preview.spec.connection_modes` 传一个数组，每项含 `connection_id`、`connection_mode`、当前连接的 `expected_revision`，随后正常提交预览。可选模式为 `persistent` 和 `on_demand`。变更作用于整个账号。普通订阅省略该字段即可复用当前模式。

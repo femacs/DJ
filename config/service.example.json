@@ -368,6 +368,7 @@
   "connections": [
     {
       "connection_id": "lark-main",
+      "connection_mode": "persistent",
       "platform": "lark",
       "brand": "lark",
       "identity": "bot",
@@ -391,6 +392,7 @@
     },
     {
       "connection_id": "telegram-bot",
+      "connection_mode": "on_demand",
       "platform": "telegram",
       "identity": "bot",
       "credential_ref": "secrets/telegram-bot.token",

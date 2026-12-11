@@ -38,6 +38,7 @@
   (import "../ingestion/visibility.eli" eventReadable)
   (import "../catalog/snapshots.eli" openSnapshot resumeSnapshot advanceSnapshot)
   (import "../connections/manager.eli" imPort dispatchIm)
+  (import "../connections/intake.eli" connectionMode intakeDemand setConnectionMode)
   (import "../connections/network.eli" sameReplyNetwork replyNetworkKey)
   (defun addressOf
     (connection chat thread)
@@ -85,7 +86,7 @@
         (rows
           (if (= (nativeGet connection "platform") "lark")
             (js-call (js-call (js-call (nativeGet (nativeGet context "store") "db") :query
-              "SELECT payload FROM poll_checkpoints WHERE connection_id=? AND conversation_key LIKE 'inbox:%' AND json_extract(payload,'$.kind') IN ('p2p_chat','group_chat','p2p','group') AND json_extract(payload,'$.identity_revision')=?")
+              "SELECT payload FROM poll_checkpoints WHERE connection_id=? AND conversation_key LIKE 'inbox:%' AND json_extract(payload,'$.kind') IN ('p2p_chat','group_chat','p2p','group','thread') AND json_extract(payload,'$.identity_revision')=?")
               :all id (nativeGet connection "identity_revision")) :map
               (lambda (row) (JSON/parse (nativeGet row "payload"))))
             (js-array)))
@@ -185,7 +186,12 @@
               "source_delivery"
               "revision"))))
       (put projection :identity_revision (nativeGet connection "identity_revision" (nativeGet connection "revision")))
+      (put projection :connection_mode (connectionMode connection))
+      (put projection :intake_requested (= (nativeGet (intakeDemand context connection) "requested") t))
       (put projection :source_health (sourceHealth context connection))
+      (unless (or (nativeGet connection "disabled") (nativeGet projection "intake_requested") (= (nativeGet connection "source_mode") "existing_source"))
+        (put (nativeGet projection "source_health") :state "idle")
+        (put (nativeGet projection "source_health") :ready false))
       (put projection :state (nativeGet (nativeGet projection "source_health") "state"))
       (put
         projection
@@ -1581,6 +1587,21 @@
           (if (eq djReturn17Error djReturn17Token)
             djReturn17Value
             (throw djReturn17Error))))))
+  (defun changeConnectionMode (context args)
+    (let* ((repository (nativeGet context "repository")) (id (nativeGet args "connection_id"))
+           (record (js-call repository :get "connections" id)))
+      (if (not (and record (not (nativeGet record "disabled"))
+                    (not (= (nativeGet record "source_mode") "existing_source"))
+                    (nativeGet (requirePermission context "connection.mode.manage" record) "ok")))
+        (failure "forbidden")
+        (js-call context :accept
+          (lambda (tx operation-id)
+            (let ((current (js-call repository :get "connections" id)))
+              (if (not (= (nativeGet current "revision") (nativeGet args "expected_revision")))
+                (failure "revision_conflict")
+                (success (projectConnection context
+                  (must (setConnectionMode repository current (nativeGet args "connection_mode"))))))))
+          (js-array (typedRef "connection" id))))))
   (defasync handleOperation
     (context operation args)
     (let ((djReturn19Token (js-object)) (djReturn19Value nil))
@@ -1589,6 +1610,7 @@
           ((js-call (js-array "message.recipient_policy.get" "message.recipient_policy.set") :includes operation)
             (policyOperation context operation args))
           ((= operation "message.reply_context") (currentReplyContext context (nativeGet args "delivery_id")))
+          ((= operation "connection.set_mode") (changeConnectionMode context args))
           ((= operation "connection.list") (queryConnections context args))
           ((= operation "connection.enroll_feishu")
             (let ((enroll (nativeGet context "enrollFeishu")))

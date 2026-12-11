@@ -5,6 +5,13 @@
   (import "../core/errors.eli" success failure)
   (import "../core/limits.eli" limits)
   (import "../triggers/rules.eli" rulesUsePerson evaluateSubscriptionRules)
+  (defun evaluateForRouting (context version event connection &optional memo budget)
+    (let ((cutoff (js-call (nativeGet version "intake_cutoffs" (js-array)) :find
+                    (lambda (item) (= (nativeGet item "connection_id") (nativeGet event "connection_id"))))))
+      (if (and (nativeGet cutoff "filter") (nativeGet event "source_time")
+               (< (Date/parse (nativeGet event "source_time")) (Date/parse (nativeGet cutoff "since"))))
+        (js-object :result "no_match" :matched_rule_ids (js-array) :context_policy nil :instruction_policies (js-array))
+        (evaluateSubscriptionRules context version event connection memo budget))))
   (import "../application/context.eli" inTransaction must)
   (import "../delivery/service.eli" planDelivery)
   (import "../delivery/planning-scope.eli" withEventPlans)
@@ -201,7 +208,7 @@
                   (let* ((row (aref rows index))
                          (version (compiledVersion context row)))
                     (try
-                      (let ((evaluated (evaluateSubscriptionRules context version event connection memo meter-budget)))
+                      (let ((evaluated (evaluateForRouting context version event connection memo meter-budget)))
                         (js-call prepared :push (js-object :version version :evaluated evaluated)))
                       (catch error
                         (when (eq error djLoop1Break) (throw error))
@@ -267,7 +274,7 @@
                                           (version (nativeGet plan "version"))
                                           (evaluated
                                             (if (rulesUsePerson (nativeGet version "resolved_rules"))
-                                              (evaluateSubscriptionRules context version event connection)
+                                              (evaluateForRouting context version event connection)
                                               (nativeGet plan "evaluated")))
                                           (verdict (nativeGet evaluated "result"))
                                           (decision

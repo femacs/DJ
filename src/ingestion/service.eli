@@ -65,6 +65,11 @@
             (nativeGet old "gap_status" "possible")
             :ack_control
             (= (nativeGet (nativeGet port "capabilities") "ack_control") t))))
+      (when (and (= (nativeGet connection "platform") "telegram") (nativeGet progress "cursor"))
+        (put progress :cursor_updated_at
+          (if (= (nativeGet progress "cursor") (nativeGet old "cursor"))
+            (nativeGet old "cursor_updated_at" (nativeGet old "last_success_at" (utcNow context)))
+            (utcNow context))))
       (if old
         (must (js-call repository :replace "source_progress" progress))
         (js-call repository :insert "source_progress" progress))

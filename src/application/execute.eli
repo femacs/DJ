@@ -10,6 +10,7 @@
   (defconst resourceKinds
     (js-array
       "dispatch_context"
+      "connection"
       "recipient_policy"
       "lark_api"
       "message_action"

@@ -360,7 +360,8 @@
             "unsupported"
             :max_text_bytes
             (nativeGet limits "text_bytes"))))
-(let ((readPollPage nil) (commitPollPage nil) (ensureWatch nil) (pollDueSources nil) (send nil))
+(let ((readPollPage nil) (commitPollPage nil) (ensureWatch nil) (pollDueSources nil) (send nil)
+      (intake-context nil) (set-intake nil))
 (setq readPollPage (async
                       (watch checkpoint cancel &optional call-context)
                       (let ((djReturn7Token (js-object)) (djReturn7Value nil))
@@ -490,7 +491,7 @@
                                   djReturn8Value
                                   (throw djReturn8Error)))))))))
 (setq ensureWatch (lambda
-                      (context watch)
+                      (context watch &optional since)
                       (inTransaction
                         context
                         (lambda
@@ -528,7 +529,7 @@
                                           :identity_revision
                                           revision
                                           :activation_at
-                                          (utcNow context)
+                                          (or since (utcNow context))
                                           :generation
                                           (if checkpoint
                                             (nextRevision (nativeGet checkpoint "generation"))
@@ -871,20 +872,22 @@
                                   (if (eq djReturn12Error djReturn12Token)
                                     djReturn12Value
                                     (throw djReturn12Error)))))))
+(setq set-intake (lambda (enabled since)
+  (when enabled
+    (js-call (nativeGet config "watches" (js-array)) :forEach
+      (lambda (watch) (must (ensureWatch intake-context watch since)))))))
 (js-object
                           :connection_id
                           (nativeGet config "connection_id")
                           :capabilities
                           capabilities
                           :initialize
-                          (lambda
-                            (context)
+                          (lambda (context &optional enabled since)
+                            (setq intake-context context)
                             (when (= (nativeGet active "size") 0) (setq closed false))
                             (when http (js-call http :initialize))
-                            (js-call
-                              (nativeGet config "watches" (js-array))
-                              :forEach
-                              (lambda (watch) (must (ensureWatch context watch)))))
+                            (funcall set-intake (not (= enabled false)) since))
+                          :setIntake set-intake
                           :pollDueSources
                           pollDueSources
                           :readPollPage

@@ -339,7 +339,8 @@
     definitions
     :spec
     (obj
-      (js-object
+      (js-object :connection_modes (arr (obj (js-object :connection_id stringSchema
+          :connection_mode stringSchema :expected_revision integerSchema)))
         :subscriber_model (ref "subscriber_model")
         :agent_id
         stringSchema
@@ -528,8 +529,9 @@
     :connection
     (obj
       (strings
-        "connection_id platform tenant_ref account_ref display_name brand identity source_delivery state"
+        "connection_id platform tenant_ref account_ref display_name brand identity source_delivery connection_mode state"
         (js-object
+          :intake_requested boolSchema
           :identity_revision
           integerSchema
           :revision

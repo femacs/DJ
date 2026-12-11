@@ -33,6 +33,7 @@
   (import "../messaging/recovery.eli" :as MessageRecovery)
   (import "../adapters/im/lark.eli" createReadLimiter)
   (import "../connections/manager.eli" createConnectionManager)
+  (import "../connections/intake.eli" connectionMode setConnectionMode)
   (import "../connections/feishu-enrollment.eli" createFeishuEnrollment loadManagedFeishu)
   (import "../adapters/agent/opencode-http.eli" createOpenCodePort)
   (import "../adapters/agent/gateway-port.eli" createGatewayPort)
@@ -161,6 +162,9 @@
               (Reflect/deleteProperty copy "message_delivery")
               (Reflect/deleteProperty copy "subscriber_hints")
               (Reflect/deleteProperty copy "fixed_routes")
+              (put copy :connections (js-call (nativeGet configuration "connections") :map (lambda (record)
+                (let ((shape (Object/assign (js-object) record)))
+                  (Reflect/deleteProperty shape "connection_mode") shape))))
               (hashValue copy))))
 (setq admission (lambda
             (descriptor &optional startup)
@@ -513,6 +517,16 @@
                           (tx)
                           (must (ownerGuard base))
                           (must (reconcilePrincipals base (nativeGet candidate "principals")))
+                          (let ((repository (nativeGet base "repository")))
+                            (js-call (nativeGet candidate "connections") :forEach (lambda (configured)
+                              (let* ((id (nativeGet configured "connection_id"))
+                                     (record (js-call repository :get "connections" id))
+                                     (mode (connectionMode configured)))
+                                (unless (= mode (nativeGet record "configured_connection_mode" "persistent"))
+                                  (put record :configured_connection_mode mode)
+                                  (if (= mode (connectionMode record))
+                                    (must (js-call repository :replace "connections" record))
+                                    (must (setConnectionMode repository record mode))))))))
                           (seedFixedRoutes base candidate)))))
                   (unless (nativeGet recorded "ok")
                     (progn (setq djReturn5Value recorded) (throw djReturn5Token)))
@@ -522,6 +536,7 @@
                   (put config :message_delivery (nativeGet candidate "message_delivery"))
                   (put config :subscriber_hints (nativeGet candidate "subscriber_hints" t))
                   (put config :fixed_routes (nativeGet candidate "fixed_routes"))
+                  (put config :connections (nativeGet candidate "connections"))
                   (success
                     (js-object
                       :state

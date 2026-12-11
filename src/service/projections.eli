@@ -84,6 +84,7 @@
               (nativeGet
                 (js-object
                   :dispatch_context "dispatch_contexts"
+                  :connection "connections"
                   :recipient_policy "recipient_policies"
                   :lark_api "operations"
                   :message_action "operations"
@@ -122,6 +123,8 @@
             (progn (setq djReturn1Value (failure "forbidden")) (throw djReturn1Token)))
           (cond
             ((= kind "dispatch_context") (projectContext context record))
+            ((and (= kind "connection") (can context "connection.inspect" record))
+              (success (projectConnection context record)))
             ((= kind "recipient_policy") (if (can context "connection.manage" record) (success record) (failure "forbidden")))
             ((= kind "lark_api") (projectApi context record))
             ((= kind "message_action") (projectAction context record))

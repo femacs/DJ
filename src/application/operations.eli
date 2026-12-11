@@ -199,10 +199,15 @@
         :context_policy contextPolicySchema
         :instruction_policy instructionPolicySchema)
       (js-array "id" "enabled" "predicate")))
+  (defconst connectionModeSchema (enumSchema "persistent" "on_demand"))
+  (defconst connectionModeChangeSchema
+    (objectSchema (js-object :connection_id idSchema :connection_mode connectionModeSchema
+      :expected_revision revisionSchema) (js-array "connection_id" "connection_mode" "expected_revision")))
   (defconst specSchema
     (objectSchema
       (js-object
         :subscriber_model subscriberModelSchema
+        :connection_modes (arraySchema connectionModeChangeSchema (nativeGet limits "sources") 1)
         :agent_id
         idSchema
         :group_id idSchema
@@ -414,6 +419,11 @@
         (js-array "connection_id")
         (js-object :connection_id idSchema)
         (js-object :effect (if (= suffix "probe") "observe" "query")))))
+  (addOperation "connection.set_mode" "connections"
+    (js-array "connection_id" "connection_mode" "expected_revision")
+    (js-object :connection_id idSchema :connection_mode connectionModeSchema :expected_revision revisionSchema)
+    (js-object :effect "accept" :action "connection.mode.manage" :guard "expected_revision"
+      :help "按当前连接修订号设置账号收件模式。persistent 持续收件，on_demand 只在存在有效订阅时收件。"))
   (addOperation
     "conversation.list"
     "im_catalog"

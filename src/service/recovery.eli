@@ -15,6 +15,7 @@
   (import "../policy/registry.eli" reconcilePrincipals)
   (import "./ownership.eli" ownerGuard)
   (import "../connections/configured.eli" configuredConnections)
+  (import "../connections/intake.eli" connectionMode)
   (defconst knownTools
     (js-array "opencode" "pi" "codex" "claude" "cursor" "antigravity" "kimi" "dsh" "openclaw" "hermes"))
   (defun connectionIdentity
@@ -37,8 +38,17 @@
     (let* ((id (nativeGet configured "connection_id"))
            (old (js-call repository :get "connections" id))
            (fingerprint (connectionIdentity configured))
+           (mode (connectionMode configured))
            (record (Object/assign (js-object) configured
-                     (js-object :state "recovering" :identity_fingerprint fingerprint))))
+                     (js-object :state "recovering" :identity_fingerprint fingerprint
+                       :configured_connection_mode mode :connection_mode mode))))
+      (when old
+        (put record :revision (Math/max (nativeGet record "revision") (nativeGet old "revision")))
+        (when (and (= (nativeGet old "identity_fingerprint") fingerprint)
+                   (= (nativeGet old "configured_connection_mode" "persistent") mode))
+          (put record :connection_mode (connectionMode old))))
+      (when (and old (not (= (connectionMode record) (connectionMode old))))
+        (put record :revision (nextRevision (nativeGet old "revision"))))
       (when old
         (put record :identity_revision
           (Math/max (nativeGet configured "identity_revision")

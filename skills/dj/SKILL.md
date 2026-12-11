@@ -115,7 +115,7 @@ metadata:
 ## 国内飞书应用机器人接入
 
 - 使用 [飞书机器人接入](references/clients.md#国内飞书应用机器人接入) 的本机 CLI 路径。首次接入时通过私有标准输入提供 App ID 和 App Secret，后续可只传 App ID。不要把凭据写进消息、MCP、订阅规则或命令参数。
-- 接入返回稳定的 `connection_id`。先查看 `connection.probe` 的事件连接，再用已登记的接收目标与准确的会话来源执行订阅预览和提交。
+- 接入返回稳定的 `connection_id`。用已登记的接收目标和准确的会话来源预览并提交订阅，再用 `connection.probe` 确认事件连接。动态接入默认按需收件，第一条有效订阅提交后启动连接。需要设置持续收件或改回按需时，按[连接模式](references/clients.md#im-账号收件模式)核对权限和连接修订号。
 
 ## Lark 实时订阅规格
 

@@ -1,4 +1,5 @@
 (module dj.adapters.im.lark-inbox
+  (import "../../connections/intake.eli" activeMessageSources)
   (import "../../core/native.eli" nativeGet nativeTypeOf NativeNumber nativeSetTimeout nativeClearTimeout)
   (import "../../core/errors.eli" success)
   (import "../../application/context.eli" inTransaction must utcNow nativeCallContext)
@@ -78,7 +79,8 @@
       (ws-covered (js-object :at -60000 :chats (new globalThis.Set)))
       (pin-sub (js-object :at -60000 :active false)) (repump-timer nil)
       (observations (createReactionObservationCache clock policy))
-      (application nil) (closed false)
+      (application nil) (closed false) (paused false) (intake-abort nil)
+      (next-subscription-scan 0)
       (status (js-object :state "starting" :transport "poll" :interval_seconds interval
         :coverage (if user "authorized_user_messages" "discoverable_groups_and_known_private_chats")
         :last_success_at nil :last_received_at nil
@@ -146,6 +148,7 @@
         (when (or checkpoint (> (js-length events) 0) (> (js-length chats) 0))
           (await (enqueueWrite application (lambda ()
             (inTransaction application (lambda (tx)
+              (when closed (throw (new globalThis.Error "poll intake stopped")))
               (must (ownerGuard application))
               (let* ((repository (nativeGet application "repository"))
                 (db (nativeGet (nativeGet application "store") "db"))
@@ -261,7 +264,7 @@
       (setq run-hot-turn (async (target)
         (let* ((now (utcNow application)) (now-ms (Date/parse now)) (now-mono (js-call clock :monoNow))
           (context (nativeCallContext application (js-object :abort_signal
-            (nativeGet (nativeGet (nativeGet application "runtime") "intake_abort") "signal"))))
+            (nativeGet intake-abort "signal"))))
           (db (nativeGet (nativeGet application "store") "db"))
           (kind (nativeGet target "kind"))
           (params (if (= kind "thread")
@@ -328,7 +331,7 @@
       (setq turn (async (checkpoint)
         (let* ((now (utcNow application)) (kind (nativeGet checkpoint "kind"))
           (context (nativeCallContext application (js-object :abort_signal
-            (nativeGet (nativeGet (nativeGet application "runtime") "intake_abort") "signal"))))
+            (nativeGet intake-abort "signal"))))
           (pending (nativeGet checkpoint "pending_ids" (js-array)))
           (db (nativeGet (nativeGet application "store") "db"))
           (events (js-array)) (chats (js-array)) (native nil) (messages (js-array))
@@ -447,7 +450,7 @@
                   (put checkpoint :window_start (js-call (new globalThis.Date start) :toISOString))
                   (put checkpoint :window_end (js-call (new globalThis.Date (Math/max start end)) :toISOString))))
               (setq queried t)
-              (if user
+              (if (and user (not (= kind "thread")))
                 (let* ((query (new globalThis.URLSearchParams (js-object :page_size "50")))
                   (body (js-object :query "" :chat_type kind
                     :start_time (str (Math/floor (/ (Date/parse (nativeGet checkpoint "window_start")) 1000)))
@@ -458,6 +461,7 @@
                   (setq native (nativeGet response "wire")))
                 (progn
                   (setq response (await (js-call base :history (js-object :chat_id (nativeGet checkpoint "chat_id")
+                    :thread_id (nativeGet checkpoint "thread_id")
                     :start (nativeGet checkpoint "window_start") :end (nativeGet checkpoint "window_end")
                     :limit 50 :order "asc" :page_token (nativeGet checkpoint "page_token")) context)))
                   (unless (nativeGet response "ok") (throw (nativeGet response "error")))
@@ -537,6 +541,17 @@
             (funcall schedule-repump)))))))))
       (setq pump (lambda ()
         (when (and application (not closed))
+          (when (>= (js-call clock :monoNow) next-subscription-scan)
+            (setq next-subscription-scan (+ (js-call clock :monoNow) 5000))
+            (must (inTransaction application (lambda (tx)
+              (js-call (activeMessageSources application id) :forEach (lambda (row)
+                (let* ((chat (nativeGet row "native_chat_id")) (thread (JSON/parse (nativeGet row "thread_key")))
+                       (since (or (nativeGet row "since") (utcNow application))))
+                  (if thread
+                    (funcall ensure (str "inbox:thread:" chat ":" thread) "thread" since chat
+                      (js-object :thread_id thread))
+                    (unless user (funcall ensure (str "inbox:chat:" chat) "group" since chat))))))
+              (success nil)))))
           ;; Independent message, hot-lane, fast-reaction and archive jobs use
           ;; independent checkpoints, while the HTTP transport owns app-wide quotas.
           (let* ((bg0 (aref bg-roles bg-cursor))
@@ -558,9 +573,9 @@
                             (let ((backoff (Math/min 60000 (Math/max 5000 (* (nativeGet target "backoff_ms" 0) 2)))))
                               (put target :backoff_ms backoff)
                               (put target :next_due_mono (+ (js-call clock :monoNow) backoff))))))
-                          (js-call job :finally (lambda ()
+                          (js-call running :set role (js-call job :finally (lambda ()
                             (js-call limiter :release)
-                            (js-call running :delete role)))))))
+                            (js-call running :delete role))))))))
                   ((not (and (= role "pins") (not (funcall pin-subscribed))))
                     (let* ((reaction (js-call role :startsWith "reaction-")) (pins (= role "pins"))
                       (rows (js-call (js-call (nativeGet (nativeGet application "store") "db") :query
@@ -591,36 +606,38 @@
                         (js-call running :set role t)
                         (let ((job (funcall turn checkpoint)))
                           (setq job (js-call job :catch (async (error)
-                            (let* ((edits (= role "edits")) (pins-job (= role "pins"))
-                              (health (cond
-                                (edits (nativeGet status "edit_poll"))
-                                (pins-job (nativeGet status "pin_poll"))
-                                (reaction (nativeGet status "reaction_poll"))
-                                (t status)))
-                              (classified (classifyCapabilityError error (if edits editPollSeconds 5)))
-                              (problem (nativeGet classified "problem"))
-                              (next-state (nativeGet classified "state"))
-                              (seconds (nativeGet classified "retry_seconds")))
-                            (put health :state next-state)
-                            (when reaction
-                              (put (nativeGet (nativeGet status "reaction_poll") "lanes")
-                                (nativeGet checkpoint "reaction_lane" "archive")
-                                (js-object :state next-state :native_error problem)))
-                            (when (not (= (nativeGet (nativeGet checkpoint "native_error") "code") (nativeGet problem "code")))
-                              (recordDiagnostic application (js-object :code "lark_poll_unavailable" :connection_id id
-                                :state next-state :job_kind role :native_code (str (nativeGet problem "code"))
-                                :reason (nativeGet problem "reason" "request_failed"))))
-                            (put health :native_error problem)
-                            (let ((retry (JSON/parse saved)))
-                              (when (and (not reaction) (= (nativeGet classified "kind") "rate_limited"))
-                                (js-call limiter :pause seconds))
-                              (put retry :native_error problem)
-                              (put retry :next_due_at (js-call (new globalThis.Date (+ (Date/parse (utcNow application)) (* seconds 1000))) :toISOString))
-                              (try (await (funcall persist retry (js-array) (js-array)))
-                                (catch stale (setq closed t) (put status :state "blocked"))))))))
-                          (js-call job :finally (lambda ()
+                            (unless closed
+                              (let* ((edits (= role "edits")) (pins-job (= role "pins"))
+                                (health (cond
+                                  (edits (nativeGet status "edit_poll"))
+                                  (pins-job (nativeGet status "pin_poll"))
+                                  (reaction (nativeGet status "reaction_poll"))
+                                  (t status)))
+                                (classified (classifyCapabilityError error (if edits editPollSeconds 5)))
+                                (problem (nativeGet classified "problem"))
+                                (next-state (nativeGet classified "state"))
+                                (seconds (nativeGet classified "retry_seconds")))
+                              (put health :state next-state)
+                              (when reaction
+                                (put (nativeGet (nativeGet status "reaction_poll") "lanes")
+                                  (nativeGet checkpoint "reaction_lane" "archive")
+                                  (js-object :state next-state :native_error problem)))
+                              (when (not (= (nativeGet (nativeGet checkpoint "native_error") "code") (nativeGet problem "code")))
+                                (recordDiagnostic application (js-object :code "lark_poll_unavailable" :connection_id id
+                                  :state next-state :job_kind role :native_code (str (nativeGet problem "code"))
+                                  :reason (nativeGet problem "reason" "request_failed"))))
+                              (put health :native_error problem)
+                              (let ((retry (JSON/parse saved)))
+                                (when (and (not reaction) (= (nativeGet classified "kind") "rate_limited"))
+                                  (js-call limiter :pause seconds))
+                                (put retry :native_error problem)
+                                (put retry :next_due_at (js-call (new globalThis.Date (+ (Date/parse (utcNow application)) (* seconds 1000))) :toISOString))
+                                (try (await (funcall persist retry (js-array) (js-array)))
+                                  (catch stale
+                                    (unless closed (setq closed t) (put status :state "blocked"))))))))))
+                          (js-call running :set role (js-call job :finally (lambda ()
                             (unless reaction (js-call limiter :release))
-                            (js-call running :delete role)))))))))))))))
+                            (js-call running :delete role))))))))))))))))
       (js-object :pump pump :status (lambda ()
         (put (nativeGet status "reaction_poll") :observations (js-call observations :status))
         (put status :hot_poll (funcall hot-counts))
@@ -642,11 +659,16 @@
                (edit-health (funcall project-health (nativeGet status "edit_poll") "conversation_key='inbox:edits'"))
                (view (Object/assign (js-object) status (js-object
                  :reaction_poll rx-health :pin_poll pin-health :edit_poll edit-health))))
-          (if core-err
+          (if paused
+            (Object/assign view (js-object :state "idle" :native_error nil
+              :reaction_poll (Object/assign (js-object) rx-health (js-object :state "idle" :native_error nil))
+              :pin_poll (Object/assign (js-object) pin-health (js-object :state "idle" :native_error nil))
+              :edit_poll (Object/assign (js-object) edit-health (js-object :state "idle" :native_error nil))))
+            (if core-err
             (Object/assign view (js-object
               :state (if (= (nativeGet status "state") "blocked") "blocked" (errorHealthState core-err))
               :native_error core-err))
-            view)))
+            view))))
         :remember (lambda (event)
           (let* ((now-iso (utcNow application))
             (now-ms (Date/parse now-iso))
@@ -675,8 +697,10 @@
                 (when chat (funcall ensure (str "inbox:chat:" chat)
                   (if (= (nativeGet event "chat_type") "p2p") "p2p" "group")
                   chat-start chat))))))
-        :initialize (lambda (context)
-          (setq application context closed false hot-blocked-until 0 hot-last-launch 0)
+        :initialize (lambda (context &optional since)
+          (setq application context closed false paused false intake-abort (new globalThis.AbortController)
+            hot-blocked-until 0 hot-last-launch 0 next-subscription-scan 0)
+          (put status :state "starting")
           (when repump-timer (nativeClearTimeout repump-timer) (setq repump-timer nil))
           (js-call observations :clear) (js-call idle-until :clear) (js-call hot-targets :clear)
           (put ws-covered :at -60000) (put ws-covered :chats (new globalThis.Set))
@@ -685,9 +709,9 @@
             (must (ownerGuard context))
             (let ((conn (js-call (nativeGet context "repository") :get "connections" id)))
               (setq hot-identity-rev (nativeGet conn "identity_revision" (nativeGet config "identity_revision"))))
-            (funcall ensure "inbox:reactions" "reactions" (utcNow context))
-            (funcall ensure "inbox:pins" "pins_root" (utcNow context))
-            (funcall ensure "inbox:edits" "edits" (utcNow context))
+            (funcall ensure "inbox:reactions" "reactions" (or since (utcNow context)))
+            (funcall ensure "inbox:pins" "pins_root" (or since (utcNow context)))
+            (funcall ensure "inbox:edits" "edits" (or since (utcNow context)))
             (let* ((activation (nativeGet (funcall load "inbox:reactions") "activation_at"))
               (row (js-call (js-call (nativeGet (nativeGet context "store") "db") :query
                 "SELECT CAST(COALESCE(MAX(ingress_seq),0) AS TEXT) AS seq FROM events WHERE connection_id=?") :get id)))
@@ -704,7 +728,7 @@
             (if user
               (progn
                 (js-call (js-array "p2p_chat" "group_chat") :forEach (lambda (kind)
-                  (funcall ensure (str "inbox:" kind) kind (utcNow context))))
+                  (funcall ensure (str "inbox:" kind) kind (or since (utcNow context)))))
                 (put hot-activation :p2p (Date/parse (nativeGet (funcall load "inbox:p2p_chat") "activation_at")))
                 (put hot-activation :group (Date/parse (nativeGet (funcall load "inbox:group_chat") "activation_at")))
                 (let* ((now-mono (js-call clock :monoNow))
@@ -717,11 +741,13 @@
                       (age-ms (if (Number/isFinite raw-rx) (Math/max 0 (- now-ms raw-rx)) 900000)))
                       (funcall touch-hot (nativeGet row "chat_id") (nativeGet row "thread_id")
                         (nativeGet row "chat_type") (- now-mono age-ms) t))))))
-              (funcall ensure "inbox:discovery" "discovery" (utcNow context)))
-            (funcall known (utcNow context))
+              (funcall ensure "inbox:discovery" "discovery" (or since (utcNow context))))
+            (funcall known (or since (utcNow context)))
             (success nil)))))
         :close (lambda ()
-          (setq closed t)
-          (when repump-timer (nativeClearTimeout repump-timer) (setq repump-timer nil)))
+          (setq closed t paused t)
+          (when intake-abort (js-call intake-abort :abort))
+          (when repump-timer (nativeClearTimeout repump-timer) (setq repump-timer nil))
+          (Promise/allSettled (Array/from (js-call running :values))))
         :pendingWork (lambda () (nativeGet running "size")))))
   (export createLarkInboxPoller normalizeInboxMessage))

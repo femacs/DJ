@@ -57,6 +57,8 @@ DJ提供准确事实与确定性接口：真实显示标题、工具、实例、
 
 ## 正式规格与接续要求
 
+- IM 账号收件模式按 [0040](docs/specs/0040-im-connection-mode.md)。按需由有效订阅驱动，账号模式变更与断线、停机恢复均保存原身份与原生收件断点。
+
 - 国内飞书机器人动态接入按 [0039](docs/specs/0039-feishu-bot-enrollment.md)。带 Secret 的请求均经原生验证，已确认身份复用稳定连接 ID。凭据留在私有配置，事件健康以探测为准，接收对话和订阅继续走各自接口。
 
 - DJ外发回声按[0032](docs/specs/0032-outbound-echo-suppression.md)：发送前持久预留、原生回执精确识别，收件历史保留但不再次通知；新建话题回执前用原生parent/root处理竞态，不按正文、昵称或整条话题屏蔽。消息证据归messaging/echo，公共触发判断归connections/echo。

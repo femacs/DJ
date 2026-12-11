@@ -28154,6 +28154,24 @@
       "then": "Durable acknowledgement, de-duplication, correct identity, thread and bounded recovery"
     },
     {
+      "case_id": "T40.slack.intake.integration",
+      "parent_id": "T40",
+      "file": "tests/integration/slack.test.eli",
+      "suite": "integration",
+      "level": "integration",
+      "e2e": false,
+      "applicability": "enabled-positive",
+      "parameters": {},
+      "required_profile": null,
+      "timeout_ms": 15000,
+      "resource_group": "isolated-sqlite",
+      "acceptance_ids": ["A01"],
+      "requirements": ["SPEC-0040"],
+      "given": "Two Slack accounts sharing one Socket Mode app",
+      "when": "Switch one account by API, switch the other through config reload, subscribe and delete",
+      "then": "The shared socket runs while any account needs it and can reopen after the last account disconnects"
+    },
+    {
       "case_id": "T40.slack.catchup.integration",
       "parent_id": "T40",
       "file": "tests/integration/slack.test.eli",
@@ -30900,7 +30918,7 @@
         "SPEC-0039"
       ],
       "given": "An isolated Core with no IM connections and a simulated official Feishu API and socket",
-      "when": "Enroll and rotate app credentials, exercise permission and invalid credential errors, create a subscription, and restart",
+      "when": "Enroll and rotate app credentials, exercise permissions, change receive modes through both routes, and recover a subscribed history gap after restart",
       "then": "One stable connection uses the latest valid secret, rejects incorrect submissions, and retains the subscription across restart"
     }
   ],

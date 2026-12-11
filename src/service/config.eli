@@ -114,6 +114,7 @@
         (enumOf "lark" "feishu" "slack")
         :identity
         (enumOf "user" "bot")
+        :connection_mode (enumOf "persistent" "on_demand")
         :source_delivery
         (enumOf "poll" "events")
         :source_mode

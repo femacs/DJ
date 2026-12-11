@@ -1,5 +1,6 @@
 (module dj.service.runtime
   (import "../connections/configured.eli" configuredConnections)
+  (import "../connections/intake.eli" intakeDemand)
   (import "../delivery/group-dispatch.eli" processGroupDispatches)
   (import "../sessions/supervision.eli" processSupervisions)
   (import "./fixed-routes.eli" processFixedRoutes)
@@ -138,8 +139,17 @@
           result)
         (catch djReturn3Error
           (if (eq djReturn3Error djReturn3Token) djReturn3Value (throw djReturn3Error))))))
+  (defun sourceResumeCursor (context connection progress)
+    (let ((cursor (nativeGet progress "cursor" nil))
+          (recorded (nativeGet progress "cursor_updated_at" (nativeGet progress "last_success_at"))))
+      ;; Telegram can choose a new update ID after a week without updates, and
+      ;; keeps undelivered updates at most a day. A six-day offset can safely
+      ;; start again without acknowledging a new, lower update ID by accident.
+      (if (and cursor (= (nativeGet connection "platform") "telegram") recorded
+             (>= (- (Date/parse (utcNow context)) (Date/parse recorded)) (* 6 86400000)))
+        nil cursor)))
   (defasync readSource
-    (context configured)
+    (context configured demand read-allowed)
     (let ((djReturn4Token (js-object)) (djReturn4Value nil))
       (try
         (let*
@@ -161,6 +171,11 @@
               (not (= (nativeGet connection "disabled") t))
               (not (= (nativeGet connection "source_mode") "existing_source")))
             (progn (setq djReturn4Value (success nil)) (throw djReturn4Token)))
+          (let ((manager (nativeGet (nativeGet context "ports") "connections")))
+            (when manager (await (js-call manager :setIntake id demand))))
+          (unless (and read-allowed (nativeGet demand "requested")
+                       (= (nativeGet (nativeGet context "runtime") "state") "ready"))
+            (setq djReturn4Value (success nil)) (throw djReturn4Token))
           (when (nativeGet port "pollDueSources")
             (progn
               (setq
@@ -179,7 +194,7 @@
               (page
                 (await
                   (dispatchIm context id "receive" (js-array connection
-                    (nativeGet progress "cursor" nil)
+                    (sourceResumeCursor context connection progress)
                     (js-object :max_events 100 :max_bytes (nativeGet limits "native_response_max_bytes"))
                     (nativeCallContext source-context)))))
               (items (nativeGet page "items"))
@@ -265,11 +280,12 @@
                     "SELECT COUNT(*) AS n FROM routing_work WHERE state IN ('ready','held','blocked')")
                   :get)
                 "n")))
-          (when
-            (or (nativeGet runtime "storage_blocked") (>= backlog (nativeGet limits "global_queue")))
-            (progn (setq djReturn6Value nil) (throw djReturn6Token)))
           (let*
             ((connections (configuredConnections context))
+              (repository (nativeGet context "repository"))
+              (manager (nativeGet (nativeGet context "ports") "connections"))
+              (read-allowed (and (not (nativeGet runtime "storage_blocked"))
+                                 (< backlog (nativeGet limits "global_queue"))))
               (length (js-length connections))
               (index (nativeGet runtime "source_index" 0))
               (visited 0)
@@ -277,8 +293,13 @@
             (while (and (< visited length) (< started 8))
               (let*
                 ((configured (aref connections (% index length)))
-                  (key (str "source:" (nativeGet configured "connection_id"))))
-                (when (launch context key (lambda () (readSource context configured)))
+                  (id (nativeGet configured "connection_id"))
+                  (listening (and manager (js-call manager :hasIntake id)))
+                  (demand (intakeDemand context (js-call repository :get "connections" id) (not listening)))
+                  (requested (nativeGet demand "requested")))
+                (when (and (or (and requested read-allowed) (and listening (not requested)))
+                           (launch context (str "source:" id)
+                             (lambda () (readSource context configured demand read-allowed))))
                   (setq started (1+ started))))
               (setq index (1+ index) visited (1+ visited)))
             (put runtime :source_index (if (> length 0) (% index length) 0))))

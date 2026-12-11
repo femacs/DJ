@@ -315,7 +315,7 @@
           :toMatch
           (new globalThis.RegExp "^[a-f0-9]{64}$"))
         (let ((visible (nativeGet status "visible_operations")))
-          (js-call (expect (js-length visible)) :toBe 110)
+          (js-call (expect (js-length visible)) :toBe 111)
           (js-call (expect (js-call visible :includes "connection.enroll_feishu")) :toBe t))))
     closeFixture)
   (import "../support/process.eli" spawnFixture closeProcess until)
@@ -969,7 +969,7 @@
                       "dj_session_search"
                       :arguments
                       (js-object :query "business error inside valid protocol shell"))))))
-            (js-call (expect (js-length tools)) :toBe 109)
+            (js-call (expect (js-length tools)) :toBe 110)
             (js-call (expect (nativeGet (nativeGet read "annotations") "readOnlyHint")) :toBe t)
             (js-call (expect (nativeGet (nativeGet send "annotations") "readOnlyHint")) :toBe false)
             (js-call (expect (nativeGet (nativeGet send "annotations") "idempotentHint")) :toBe t)

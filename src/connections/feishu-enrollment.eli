@@ -17,10 +17,10 @@
     (and (= (nativeTypeOf value) "string") (js-call pattern :test value)))
   (defun credentialPath (directory app-id)
     (resolve directory (str app-id ".json")))
-  (defun managedConnection (path app-id bot-id)
+  (defun managedConnection (path app-id bot-id &optional mode)
     (js-object :connection_id (str "feishu-" app-id) :platform "lark" :brand "feishu"
       :identity "bot" :source_mode "direct" :source_delivery "events"
-      :account_ref bot-id :event_app_id app-id :event_subject_id bot-id :event_scope "all_authorized"
+      :connection_mode (or mode "on_demand") :account_ref bot-id :event_app_id app-id :event_subject_id bot-id :event_scope "all_authorized"
       :credential_ref path :managed_credentials t :watches (js-array) :revision 1 :identity_revision 1))
   (defun conflictingConnection (connections candidate)
     (js-call connections :find (lambda (connection)
@@ -49,6 +49,8 @@
                (secret (nativeGet entry "app_secret")))
           (unless (and (= (nativeGet entry "app_id") app-id)
             (validId botPattern (nativeGet entry "bot_open_id"))
+            (or (not (nativeGet entry "connection_mode"))
+                (js-call (js-array "on_demand" "persistent") :includes (nativeGet entry "connection_mode")))
             (= (nativeTypeOf secret) "string") (> (js-length secret) 0) (<= (js-length secret) 256))
             (throw (new globalThis.Error "invalid managed Feishu credential")))
           entry))))
@@ -69,7 +71,7 @@
               (let* ((app-id (js-call (aref entries index) :slice 0 -5))
                      (path (credentialPath directory app-id))
                      (entry (await (readEntry files path app-id)))
-                     (connection (managedConnection path app-id (nativeGet entry "bot_open_id"))))
+                     (connection (managedConnection path app-id (nativeGet entry "bot_open_id") (nativeGet entry "connection_mode"))))
                 (unless (and entry (not (conflictingConnection connections connection)))
                   (throw (new globalThis.Error "managed Feishu connection conflicts with configured connections")))
                 (js-call connections :push connection))
@@ -139,7 +141,7 @@
                         (failure "capacity_exceeded"))
                       (t
                         (when secret (setq bot-id (must (await (verifyBot context app-id secret)))))
-                        (let* ((candidate (managedConnection path app-id bot-id))
+                        (let* ((candidate (managedConnection path app-id bot-id (nativeGet known "connection_mode")))
                                (match (conflictingConnection connections candidate))
                                (id (nativeGet candidate "connection_id")))
                           (cond
@@ -155,7 +157,8 @@
                                 (when admission (must (funcall admission descriptor)))
                                 (setq writing t)
                                 (await (js-call files :writePrivate path (JSON/stringify
-                                  (js-object :app_id app-id :app_secret secret :bot_open_id bot-id))))
+                                  (js-object :app_id app-id :app_secret secret :bot_open_id bot-id
+                                             :connection_mode (nativeGet candidate "connection_mode")))))
                                 (setq saved t))
                               (unless current
                                 (must (inTransaction context (lambda (tx) (seedConnection repository candidate))))

@@ -11,15 +11,16 @@
           (try
             (setq state "connecting" reason nil)
             (let* ((url (await (js-call client :socketUrl (js-object))))
+              (stopped (when closed (throw (new globalThis.Error "socket intake stopped"))))
               (open-socket (if (nativeGet host "webSocket") (js-call host :webSocket url) (new globalThis.WebSocket url))))
               (setq socket open-socket)
               (let ((finished (new globalThis.Promise (lambda (resolve)
                 (setq timer (nativeSetTimeout (lambda () (js-call open-socket :close)) 20000))
                 (js-call open-socket :addEventListener "open" (lambda ()
-                  (nativeClearTimeout timer) (setq state "connected")
-                  ;; A bounded connection lifetime also recovers half-open links
-                  ;; without inventing a heartbeat frame outside Slack's protocol.
-                  (setq timer (nativeSetTimeout (lambda () (js-call open-socket :close 1000 "refresh")) 300000))))
+                  (unless closed
+                    (nativeClearTimeout timer) (setq state "connected")
+                    ;; A bounded connection lifetime also recovers half-open links.
+                    (setq timer (nativeSetTimeout (lambda () (js-call open-socket :close 1000 "refresh")) 300000)))))
                 (js-call open-socket :addEventListener "close" (lambda () (funcall resolve nil)) (js-object :once t))
                 (js-call open-socket :addEventListener "error" (lambda () (js-call open-socket :close)))))))
                 (js-call open-socket :addEventListener "message" (lambda (message)
@@ -59,7 +60,8 @@
           (when (= (nativeGet listeners "size") 0)
             (setq closed t state "stopped")
             (when timer (nativeClearTimeout timer)) (when wake (funcall wake nil))
+            (js-call client :close)
             (when socket (js-call socket :close 1000 "service stopping"))
-            (when running (await running)) (js-call client :close)))
+            (when running (await running))))
         :status (lambda () (js-object :state state :reason reason :queued queued)))))
   (export createSlackSocket))

@@ -3,6 +3,7 @@
   (import "../core/native.eli" nativeNullish nativeGet)
   (import "../core/errors.eli" success failure)
   (import "../core/limits.eli" limits)
+  (import "../connections/intake.eli" checkSubscriptionModes applySubscriptionModes subscriptionCutoffs)
   (import "../triggers/sources.eli" recipientCan)
   (import "../triggers/suppression.eli" evaluateTriggerFilters)
   (import "../triggers/rules.eli"
@@ -173,6 +174,9 @@
                        (js-object :target_key target-key :revision (1+ current-revision) :resolved_rules resolved-rules)))
                      (samples (js-array))
                      (warnings (js-array)))
+                (let ((modes (checkSubscriptionModes context (nativeGet spec "connection_modes") resolved-rules)))
+                  (unless (nativeGet modes "ok")
+                    (setq djReturn2Value modes) (throw djReturn2Token)))
                 (js-call (nativeGet args "sample_event_ids" (js-array)) :forEach (lambda (id)
                   (let* ((event (js-call repository :get "events" id))
                          (connection (and event (js-call repository :get "connections" (nativeGet event "connection_id")))))
@@ -323,6 +327,10 @@
               (throw djReturn4Token))
             (unless (and agent (= target-key (nativeGet resolved "target_key")) (targetManageAllowed context agent))
               (progn (setq djReturn4Value (failure "forbidden")) (throw djReturn4Token)))
+            (let ((modes (checkSubscriptionModes context (nativeGet spec "connection_modes")
+                          (nativeGet preview "resolved_rules"))))
+              (unless (nativeGet modes "ok")
+                (setq djReturn4Value modes) (throw djReturn4Token)))
             (js-call context :accept
               (lambda (tx operation-id)
                 (let ((djReturn5Token (js-object)) (djReturn5Value nil))
@@ -364,7 +372,9 @@
                           (put session :reported_model (modelSelection (nativeGet spec "subscriber_model") "subscriber_report" (utcNow context)))
                           (put session :reported_model_at (utcNow context))
                           (must (writeSessionVersion context session))))
-                      (let* ((cutover (js-call repository :currentSequence "ingress"))
+                      (let* ((cutoffs (subscriptionCutoffs context (nativeGet ticket "resolved_rules")
+                                          old (nativeGet spec "connection_modes")))
+                             (cutover (js-call repository :currentSequence "ingress"))
                              (keep-paused (and old
                                                (= (nativeGet old "state") "paused")
                                                (= (nativeGet old "agent_id" nil) (nativeGet spec "agent_id" nil))))
@@ -387,10 +397,16 @@
                                    :resolved_rules (nativeGet ticket "resolved_rules")
                                    :resolved_sources (nativeGet ticket "resolved_sources")
                                    :rule_sources (nativeGet ticket "rule_sources")
+                                   :intake_cutoffs cutoffs
+                                   :intake_since (if (= (nativeGet old "state") "active")
+                                     (nativeGet old "intake_since" (utcNow context)) (utcNow context))
                                    :start_seq (nextSeq cutover)
                                    :cutover_seq nil
                                    :state (if keep-paused "paused" "active")
                                    :revision (if old (nextRevision (nativeGet old "revision")) 1)))))
+                        (applySubscriptionModes context (nativeGet spec "connection_modes")
+                          (nativeGet ticket "resolved_rules"))
+                        (Reflect/deleteProperty subscription "connection_modes")
                         (if old
                           (progn
                             (revokeVersion context target-key (nativeGet old "revision") cutover)
@@ -458,6 +474,9 @@
                         ((= operation "subscription.delete") "deleted")
                         (t "paused")))
                     (put current :start_seq (nextSeq cutover))
+                    (when (= operation "subscription.resume")
+                      (put current :intake_since (utcNow context))
+                      (put current :intake_cutoffs (subscriptionCutoffs context (nativeGet current "resolved_rules") nil)))
                     (must (js-call repository :replace "subscriptions" current (nativeGet args "expected_revision")))
                     (insertVersion context current)
                     (success (projectSubscription current)))

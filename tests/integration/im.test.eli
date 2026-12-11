@@ -733,6 +733,22 @@
             (expect (nativeGet (aref (nativeGet messages "items") 0) "native_message_id"))
             :toBe
             "11"))
+        ;; A bot that stayed disconnected longer than Telegram's update-ID
+        ;; epoch must see a newly generated lower update ID after resuming.
+        (js-call (nativeGet f "clock") :advance (* 7 86400000))
+        (let ((updates (nativeGet script "updates")))
+          (js-call updates :splice 0 (js-length updates)
+            (js-object :update_id 22 :message (nativeMessage 12 "after a long idle interval" 71))))
+        (let ((count (js-length calls)))
+          (await (js-call f :tick))
+          (let ((reads (js-call (js-call calls :slice count) :filter
+                         (lambda (call) (= (nativeGet call "method") "getUpdates")))))
+            (js-call (expect (nativeGet (nativeGet (aref reads 0) "body") "offset")) :toBe 0)))
+        (let ((count (js-length calls)))
+          (await (js-call f :tick))
+          (let ((reads (js-call (js-call calls :slice count) :filter
+                         (lambda (call) (= (nativeGet call "method") "getUpdates")))))
+            (js-call (expect (nativeGet (nativeGet (aref reads 0) "body") "offset")) :toBe 23)))
         (js-call
           (expect
             (js-call
