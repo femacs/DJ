@@ -104,9 +104,14 @@
         (people (js-array (js-object :id "person-one" :identities (js-array
           (js-object :platform "lark" :scope "app:app-a:open_id" :id "ou_a")
           (js-object :platform "lark" :scope "app:app-b:open_id" :id "ou_b"))))))
-        (await (js-call manager :assemble))
-        (js-call manager :initialize (js-object))
-        (js-call manager :initialize (js-object))
+        (let ((init-ctx (js-object
+                :repository (js-object :get (lambda (table id)
+                  (js-call configs :find (lambda (c) (= (nativeGet c "connection_id") id)))))
+                :store (js-object :db (js-object :query (lambda (sql)
+                  (js-object :get (lambda () (js-object :matches 0 :since nil)))))))))
+          (await (js-call manager :assemble))
+          (js-call manager :initialize init-ctx)
+          (js-call manager :initialize init-ctx))
         (js-call (expect started) :toBe 2)
         (js-call (expect (nativeGet (nativeGet (js-call manager :route (js-object :platform "lark")) "error") "code")) :toBe "ambiguous_target")
         (js-call (expect (nativeGet (nativeGet (js-call manager :route (js-object :connection_id "account-a" :account_ref "user-b")) "error") "code")) :toBe "not_found")
