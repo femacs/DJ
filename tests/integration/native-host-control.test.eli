@@ -1,6 +1,7 @@
 (module dj.tests.integration.native-host-control
   (import "../../src/core/native.eli" nativeGet)
   (import "../../src/connectors/codex.eli" activateCodexControl ensureCodexControl superviseCodexControl)
+  (import "../../src/connectors/codex-supervision.eli" pipePathPattern)
   (import "../../src/connectors/codex-mcp.eli" createCodexMcpProxy parseProxyArgs collectCallerCandidates)
   (import "../../src/adapters/agent/desktop.eli" createDesktopPort)
   (import "bun:sqlite" Database)
@@ -152,11 +153,31 @@
                                  (setq result (js-object :threadId "created-native" :hostId "local")))
                                ((= tool "set_thread_title") (setq renames (1+ renames) result "Title updated"))
                                ((= tool "read_thread")
-                                 (js-call (expect (nativeGet args "includeTurns")) :toBe false)
-                                 (setq result (js-object :thread (js-object :id (nativeGet args "threadId")
-                                   :kind "codex" :hostId "local"
-                                   :cwd (if (= (nativeGet args "threadId") "wrong-workspace") (join root "other") root)
-                                   :status (js-object :type "notLoaded")))))
+                                 (if (= (nativeGet args "includeTurns") t)
+                                   (progn
+                                     (js-call (expect (nativeGet args "includeOutputs")) :toBe t)
+                                     (setq result (js-object
+                                       :thread (js-object :id (nativeGet args "threadId")
+                                         :kind "codex" :hostId "local"
+                                         :cwd (if (= (nativeGet args "threadId") "wrong-workspace") (join root "other") root)
+                                         :status (js-object :type "idle"))
+                                       :page (js-object :order "newest_first" :limit 10 :hasMore false)
+                                       :turns (js-array
+                                         (js-object :id "turn-2" :status "completed" :items (js-array
+                                           (js-object :type "functionCallOutput" :id "fco-1"
+                                             :name "send_message_to_thread" :namespace "codex_app"
+                                             :output (js-object :text "<codex_delegation>\n  <source_thread_id>caller-native</source_thread_id>\n  <input>Frozen test message</input>\n</codex_delegation>"))
+                                           (js-object :type "commandExecution" :id "cmd-1" :command "echo big")
+                                           (js-object :type "agentMessage" :id "msg-2" :text "Native reply")))
+                                         (js-object :id "turn-1" :status "completed" :items (js-array
+                                           (js-object :type "userMessage" :id "usr-1"
+                                             :content (js-array (js-object :type "text" :text "First prompt")))))))))
+                                   (progn
+                                     (js-call (expect (nativeGet args "includeTurns")) :toBe false)
+                                     (setq result (js-object :thread (js-object :id (nativeGet args "threadId")
+                                       :kind "codex" :hostId "local"
+                                       :cwd (if (= (nativeGet args "threadId") "wrong-workspace") (join root "other") root)
+                                       :status (js-object :type "notLoaded")))))))
                                ((= tool "send_message_to_thread")
                                  (js-call (expect (nativeGet args "threadId")) :toBe "created-native")
                                  (js-call (expect (js-call (nativeGet args "prompt") :includes "Frozen test message")) :toBe t)
@@ -274,10 +295,32 @@
                 (js-call (expect (nativeGet second "reason")) :toBe "receiver_discovery_partial")
                 (js-call (expect (js-length (nativeGet second "items"))) :toBe 0)
                 (js-call (expect sends) :toBe 0))
+              (let ((pattern (pipePathPattern 501)))
+                (js-call (expect (js-call pattern :test "/tmp/codex-app-tools-501/11111111-2222-3333-4444-555555555555.sock")) :toBe t)
+                (js-call (expect (js-call pattern :test "/tmp/codex-app-tools/11111111-2222-3333-4444-555555555555.sock")) :toBe t)
+                (js-call (expect (js-call pattern :test "/tmp/codex-app-tools-501/11111111-2222-3333-4444-555555555555.sock.mcp")) :toBe false)
+                (js-call (expect (js-call pattern :test "/tmp/codex-app-tools-502/11111111-2222-3333-4444-555555555555.sock")) :toBe false))
               (let ((sent (await (js-call port :submit (Object/assign (js-object) target (js-object :instance_epoch epoch))
                 envelope "start_idle" "delivery-key" context))))
                 (js-call (expect (nativeGet sent "state")) :toBe "accepted")
                 (js-call (expect sends) :toBe 1))
+              (let ((page (await (js-call port :readMessages target nil (js-object :max_records 20) context)))
+                    (bound (Object/assign (js-object) target (js-object :instance_epoch epoch))))
+                (js-call (expect (nativeGet page "complete")) :toBe t)
+                (js-call (expect (nativeGet page "coverage")) :toBe "covered")
+                (js-call (expect (nativeGet page "items")) :toEqual (js-array
+                  (js-object :native_message_id "usr-1" :role "user" :text "First prompt")
+                  (js-object :native_message_id "fco-1" :role "user" :text "Frozen test message")
+                  (js-object :native_message_id "msg-2" :role "assistant" :text "Native reply")))
+                (let ((matched (await (js-call port :lookup bound "delivery-key" nil
+                                 (Object/assign (js-object) context (js-object :expected_input "Frozen test message")))))
+                      (missing (await (js-call port :lookup bound "delivery-key" nil
+                                 (Object/assign (js-object) context (js-object :expected_input "Nonexistent text"))))))
+                  (js-call (expect (nativeGet matched "state")) :toBe "accepted")
+                  (js-call (expect (nativeGet matched "evidence_level")) :toBe "native_protocol")
+                  (js-call (expect (nativeGet matched "native_receipt_key")) :toBe "input:fco-1")
+                  (js-call (expect (nativeGet missing "state")) :toBe "unknown")
+                  (js-call (expect (nativeGet missing "evidence_level")) :toBe "none")))
               (setq replacement (await (activateCodexControl (js-object :owner_pid pid :owner_birth "fixture-birth"
                 :root (join root "receiver") :pipe_path path :request_meta
                 (js-object :x-codex-turn-metadata (js-object :thread_id "caller-native" :turn_id "actual-turn"))))))

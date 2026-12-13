@@ -153,6 +153,14 @@
           (unless (= (js-length enabled) 2)
             (throw (desktopError "desktop_bridge_disabled"))))
         (finally (js-call db :close)))))
+  (defun codexDelegatedInputText (item)
+    (when (and (= (nativeGet item "type") "functionCallOutput")
+               (= (nativeGet item "name") "send_message_to_thread")
+               (= (nativeGet item "namespace") "codex_app"))
+      (let ((raw (nativeGet (nativeGet item "output") "text")))
+        (when (= (nativeTypeOf raw) "string")
+          (let ((match (js-call (new globalThis.RegExp "^<codex_delegation>[\\s\\S]*?<input>([\\s\\S]*?)</input>\\s*</codex_delegation>$") :exec raw)))
+            (if match (aref match 1) nil))))))
   (defun codexMessages (state)
     (let ((rows (js-array)) (complete t))
       (js-call (codexTurns state) :forEach (lambda (turn)
@@ -161,15 +169,23 @@
                  (id (nativeGet item "id" (nativeGet item "itemId")))
                  (text (nativeGet item "text"))
                  (content (nativeGet item "content")))
-            (when (js-call (js-array "userMessage" "agentMessage") :includes type)
-              (when (and (not (= (nativeTypeOf text) "string")) (Array/isArray content))
-                (setq text (js-call (js-call
-                  (js-call content :filter (lambda (part) (= (nativeGet part "type") "text")))
-                  :map (lambda (part) (nativeGet part "text" ""))) :join "\n")))
-              (if (and (= (nativeTypeOf id) "string") (= (nativeTypeOf text) "string"))
-                (js-call rows :push (js-object :native_message_id id
-                  :role (if (= type "userMessage") "user" "assistant") :text text))
-                (setq complete false))))))))
+            (cond
+              ((js-call (js-array "userMessage" "agentMessage") :includes type)
+                (when (and (not (= (nativeTypeOf text) "string")) (Array/isArray content))
+                  (setq text (js-call (js-call
+                    (js-call content :filter (lambda (part) (= (nativeGet part "type") "text")))
+                    :map (lambda (part) (nativeGet part "text" ""))) :join "\n")))
+                (if (and (= (nativeTypeOf id) "string") (= (nativeTypeOf text) "string"))
+                  (js-call rows :push (js-object :native_message_id id
+                    :role (if (= type "userMessage") "user" "assistant") :text text))
+                  (setq complete false)))
+              ((and (= type "functionCallOutput")
+                    (= (nativeGet item "name") "send_message_to_thread")
+                    (= (nativeGet item "namespace") "codex_app"))
+                (let ((delegated (codexDelegatedInputText item)))
+                  (when (and (= (nativeTypeOf id) "string") (= (nativeTypeOf delegated) "string"))
+                    (js-call rows :push (js-object :native_message_id id
+                      :role "user" :text delegated)))))))))))
       (js-object :items rows :complete complete)))
   (defun codexInputReceipt (state expected key)
     (let ((found (and (= (nativeTypeOf expected) "string") (> (js-length expected) 0)
@@ -244,7 +260,7 @@
              :observe "unsupported" :max_input_frame_bytes 262144))
            (endpointFor nil) (instanceScope nil) (workspaceFor nil) (sessionRecord nil) (cursorThreads nil)
            (codexSnapshot nil) (probeWith nil) (probe nil) (listSessions nil) (readMessages nil) (submit nil)
-           (probeInstance nil) (createSession nil) (nativeControl nil) (probeCodexControl nil)
+           (probeInstance nil) (createSession nil) (nativeControl nil) (probeCodexControl nil) (codexControlMessages nil)
            (wakeCursor (new globalThis.Map)) (nextWakeThreadId nil) (maybeWake nil) (wakeAndProbeCodex nil))
       (setq nextWakeThreadId (async (endpoint preferred-id)
         (let ((candidates (await (resolveWakeCandidates endpoint preferred-id))))
@@ -378,6 +394,21 @@
               (throw (desktopError "desktop_target_mismatch")))
             (funcall sessionRecord endpoint id (nativeGet header "title" "")
               (nativeGet row "runtime_state" "unknown") (nativeGet response "instance_epoch") nil directory)))))
+      (setq codexControlMessages (async (endpoint id context)
+        (let* ((header (await (savedCodexHeader endpoint id)))
+               (directory (nativeGet header "cwd")))
+          (unless directory (throw (desktopError "desktop_target_mismatch")))
+          (let* ((control (await (codexControlEndpoint endpoint context host)))
+                 (response (await (codexControlRequest control
+                   (js-object :operation "messages" :thread id :directory directory :turn_limit 10) context)))
+                 (data (nativeGet response "data"))
+                 (raw-turns (nativeGet data "turns" (js-array)))
+                 (page (nativeGet data "page"))
+                 (ordered-turns (if (= (nativeGet page "order") "newest_first")
+                                  (js-call (js-call raw-turns :slice) :reverse)
+                                  raw-turns)))
+            (js-object :state (js-object :turns ordered-turns)
+              :has_more (= (nativeGet page "hasMore") t))))))
       (setq probeWith (async (target binding context &optional shared)
         (let ((woke-attempted false))
           (try
@@ -560,14 +591,29 @@
                   (try
                     (cursorMessages db id cursor budget context)
                     (finally (js-call db :close))))))
-            (await (funcall codexSnapshot endpoint id context (async (channel result)
-              (let* ((state (nativeGet result "state")) (messages (codexMessages state))
-                     (history (nativeGet (nativeGet state "turnHistory") "history"))
-                     (complete (if history
-                       (and (= (nativeGet history "isComplete") t) (= (js-length (nativeGet history "islands")) 1))
-                       (= (nativeGet (nativeGet state "turnsPagination") "hasLoadedOldest") t))))
-                (messagePage (nativeGet messages "items") cursor budget
-                  (and complete (nativeGet messages "complete")))))))))))
+            (if (nativeGet endpoint "control_manifest_path")
+              (try
+                (let* ((loaded (await (funcall codexControlMessages endpoint id context)))
+                       (messages (codexMessages (nativeGet loaded "state"))))
+                  (messagePage (nativeGet messages "items") cursor budget
+                    (and (not (nativeGet loaded "has_more")) (nativeGet messages "complete"))))
+                (catch control-unavailable
+                  (await (funcall codexSnapshot endpoint id context (async (channel result)
+                    (let* ((state (nativeGet result "state")) (messages (codexMessages state))
+                           (history (nativeGet (nativeGet state "turnHistory") "history"))
+                           (complete (if history
+                             (and (= (nativeGet history "isComplete") t) (= (js-length (nativeGet history "islands")) 1))
+                             (= (nativeGet (nativeGet state "turnsPagination") "hasLoadedOldest") t))))
+                      (messagePage (nativeGet messages "items") cursor budget
+                        (and complete (nativeGet messages "complete")))))))))
+              (await (funcall codexSnapshot endpoint id context (async (channel result)
+                (let* ((state (nativeGet result "state")) (messages (codexMessages state))
+                       (history (nativeGet (nativeGet state "turnHistory") "history"))
+                       (complete (if history
+                         (and (= (nativeGet history "isComplete") t) (= (js-length (nativeGet history "islands")) 1))
+                         (= (nativeGet (nativeGet state "turnsPagination") "hasLoadedOldest") t))))
+                  (messagePage (nativeGet messages "items") cursor budget
+                    (and complete (nativeGet messages "complete"))))))))))))
       (setq submit (async (binding envelope mode key context)
         (let ((started false))
           (try
@@ -850,9 +896,20 @@
           ;; Missing/partial history never proves that the send did not happen.
           (let ((expected (nativeGet context "expected_input")))
             (if (and (= tool "codex") (= (nativeTypeOf expected) "string"))
-              (await (funcall codexSnapshot (funcall endpointFor binding)
-                (nativeGet binding "native_session_id") context (async (channel result)
-                  (codexInputReceipt (nativeGet result "state") expected key))))
+              (let ((endpoint (funcall endpointFor binding))
+                    (id (nativeGet binding "native_session_id"))
+                    (is-control (js-call (nativeGet binding "instance_epoch" "") :startsWith "codex_control_")))
+                (if (nativeGet endpoint "control_manifest_path")
+                  (try
+                    (let ((loaded (await (funcall codexControlMessages endpoint id context))))
+                      (codexInputReceipt (nativeGet loaded "state") expected key))
+                    (catch control-unavailable
+                      (if is-control
+                        (js-object :state "unknown" :evidence_level "none")
+                        (await (funcall codexSnapshot endpoint id context (async (channel result)
+                          (codexInputReceipt (nativeGet result "state") expected key)))))))
+                  (await (funcall codexSnapshot endpoint id context (async (channel result)
+                    (codexInputReceipt (nativeGet result "state") expected key))))))
               (js-object :state "unknown" :evidence_level "none"))))
         :observe (async (binding ref cursor budget context)
           (js-object :items (js-array) :complete t :coverage "partial" :next_cursor nil))
