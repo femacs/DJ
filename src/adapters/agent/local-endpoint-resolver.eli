@@ -6,7 +6,7 @@
   (import "node:path" resolve)
   ;; Shared existing-instance local process/listener/manifest rediscovery.
   ;; Never launches a client, never mutates persisted endpoint config, and keeps
-  ;; ephemeral tokens/certificates only in port-local memory.
+  ;; ephemeral credentials only in port-local memory.
   (defun processRows (text)
     (let ((rows (js-array)))
       (js-call (js-call text :split "\n") :forEach (lambda (line)

@@ -49,7 +49,7 @@ DJ 的单键 history 读只选取 message_id 精确一致的唯一记录，不�
 
 - **读侧探测与写侧/游标栅栏统一分离**：`probe` 与 `probeInstance` 核验同一已配置实例、原生命名空间、工作区与准确 `native_session_id` 并返回当前真实 `instance_epoch`，不因旧 `binding.instance_epoch` 在探测阶段提前失败；`submit`、`create`、`lookupCreate`、`rename` 与带游标/会话栅栏的 `readMessages` 则严格校验刷新后的 `expected_epoch`。
 - **公用本机重发现基础层**：
-  - `adapters/agent/local-endpoint-resolver` 统一承载缓存核验、单飞 `pending` 去重、原进程退出或 PID 复用判定、同 UID 可执行文件/父进程/参数/私有目录 manifest/唯一 loopback 监听端口或 Unix socket 重发现，以及发现后的二次身份复核（闭合 PID 复用竞态）。刷新所得运行时端点、CSRF token 与 TLS 叶证书仅保存在端口内存，绝不回写持久配置文件、SQLite 或日志；多候选无法唯一定位时统一 fail-closed 拒绝，绝不启动新客户端进程。
+  - `adapters/agent/local-endpoint-resolver` 统一承载缓存核验、单飞 `pending` 去重、原进程退出或 PID 复用判定、同 UID 可执行文件/父进程/参数/私有目录 manifest/唯一 loopback 监听端口或 Unix socket 重发现，以及发现后的二次身份复核（闭合 PID 复用竞态）。刷新所得运行时端点与 CSRF token 仅保存在端口内存，绝不回写持久配置文件、SQLite 或日志；多候选无法唯一定位时统一 fail-closed 拒绝，绝不启动新客户端进程。
   - `adapters/agent/electron-recovery` 统一承载同 UID Electron 主进程与目标窗口重发现（Cursor 与 Claude Desktop 共用），仅在原 `(process_id, process_birth)` 已退出或被复用时重绑唯一主进程与匹配窗口，活进程窗口/origin/epoch 不一致时保持拒绝。
 - **门禁与幂等边界**：启动恢复只在原生探测成功后开放恢复门禁；运行期 `agent.probe`、`session.probe` 与待投调度可推进开放门禁，或开放仅因启动离线而关闭的 `recovery` 门禁，绝不覆盖显式停止门禁。原 Agent 登记、规则、订阅以及历史 `binding` / `attempt` 快照保持不变，未发送消息继续投递，`accepted` / `unknown` 绝不因客户端重启重发。
 

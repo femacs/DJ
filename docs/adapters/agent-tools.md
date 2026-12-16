@@ -13,7 +13,7 @@ DJ 只连接已有进程的原生接口，核对实例、原生会话与工作�
 | OpenCode | 已运行实例的 loopback HTTP API | 准确工作区、私有凭据与原生会话；有界消息分页，不将 message ID 猜成游标 |
 | Pi | 原 TUI 内加载的接收扩展，经私有 UDS | 扩展在原进程调用接收接口；临时加载与持久配置分别核对；[扩展说明](../../connectors/pi/README.md) |
 | Claude Code | 同用户进程的原生 UDS 登记与回调 | delivered/held/refused 与无 ACK 分开；普通 Claude Desktop 不替代 Code 会话 |
-| Antigravity | 原应用的 loopback HTTPS/RPC | 核对进程出生、原生会话、工作区及获准凭据；[原生接线](native-inboxes.md) |
+| Antigravity | 原应用的 loopback HTTP/RPC | 核对进程出生、原生会话、工作区及获准凭据；[原生接线](native-inboxes.md) |
 
 | OpenClaw | 本机 Gateway WebSocket | 核对原生会话键与 ID，投递留在对话；[接线指南](local-gateways.md) |
 | Hermes | 本机后台 WebSocket 和 HTTP | 用持久 ID 接续实时会话，区分运行句柄与历史 ID；[接线指南](local-gateways.md) |

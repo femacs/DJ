@@ -130,7 +130,7 @@ DJ外发的精确原生消息不会因自己进入私聊、引用或话题而再
 
 凡 `ownership=existing` 且公开 `capabilities.instance_epoch_refresh=supported` 的适配器（Codex、Cursor、OpenCode、Antigravity、Claude Desktop、Claude Code inbox、Kimi Work/Web、DSH Desktop/Web、Pi 接收扩展及后续实现同一契约的适配器）共用同一套重发现与 epoch 刷新机制，不靠工具名字白名单逐个特判：
 
-- **公用本机/Electron 重发现**：原 `(pid, birth)` 退出后，公用层按各适配器最小身份声明核验唯一同 UID 新进程、父进程、Electron 目标窗口、私有 manifest 或唯一 loopback 监听端口/Unix socket，并在缓存前二次复核进程身份以闭合 PID 复用竞态；内存态临时凭据/叶证书绝不写入配置、SQLite 或日志，多实例或多窗口歧义统一 fail-closed 拒绝，绝不自动启动客户端。
+- **公用本机/Electron 重发现**：原 `(pid, birth)` 退出后，公用层按各适配器最小身份声明核验唯一同 UID 新进程、父进程、Electron 目标窗口、私有 manifest 或唯一 loopback 监听端口/Unix socket，并在缓存前二次复核进程身份以闭合 PID 复用竞态；内存态临时凭据绝不写入配置、SQLite 或日志，多实例或多窗口歧义统一 fail-closed 拒绝，绝不自动启动客户端。
 - **读侧观测与写侧栅栏分离**：`probe` / `probeInstance` 核验同一实例、命名空间、工作区与准确 `native_session_id` 并返回新 `instance_epoch`；`submit`、`create`、`rename` 与游标读取在刷新后严格执行 `expected_epoch` 栅栏。
 - **主动探测与待投恢复共享**：运行期可直接调用 `agent.probe` 或 `session.probe` 刷新原会话观测与当前绑定，也可由待投调度自动恢复；启动离线导致的 `recovery` 门禁可自动开放，显式停止门禁保持关闭。无需手工重跑 `native configure`、重启 DJ、rebind 或重建订阅；失效短期引用重新 `session.resolve`，历史投递快照不改，`accepted` / `unknown` 绝不盲重发。`instance_not_ready` 表示当前实例未就绪，`stale_reference` 表示标识不一致，不能一概解释成客户端正在停止。
 
