@@ -1,10 +1,14 @@
 (module dj.tests.support.antigravity-receiver
   (import "../../src/core/native.eli" nativeGet)
   (import "node:fs" readFileSync appendFileSync)
+  (import "node:net" createServer)
   (let* ((args (nativeGet globalThis.process "argv"))
          (file (aref args 2)) (config (JSON/parse (readFileSync file "utf8")))
+         (decoy (when (nativeGet config "decoy_non_http")
+           (createServer (lambda (socket)
+             (js-call socket :once "data" (lambda (unused)
+               (js-call socket :end "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")))))))
          (server (Bun/serve (js-object :hostname "127.0.0.1" :port 0
-           :tls (js-object :key (readFileSync (nativeGet config "key")) :cert (readFileSync (nativeGet config "cert")))
            :fetch (async (request)
              (let* ((url (new globalThis.URL (nativeGet request "url"))) (path (nativeGet url "pathname"))
                     (token-header (if (js-call path :includes "/product.v1.ConversationService/") "x-antigravity-csrf-token" "x-codeium-csrf-token")))
@@ -30,5 +34,10 @@
                            (js-object))
                          (t (js-object)))))
                    (globalThis.Response/json data)))))))))
-    (js-call (nativeGet globalThis.process "stdout") :write
-      (str (JSON/stringify (js-object :pid (nativeGet globalThis.process "pid") :port (nativeGet server "port"))) "\n"))))
+    (if decoy
+      (js-call decoy :listen 0 "127.0.0.1" (lambda ()
+        (js-call (nativeGet globalThis.process "stdout") :write
+          (str (JSON/stringify (js-object :pid (nativeGet globalThis.process "pid")
+            :port (nativeGet server "port") :decoy_port (nativeGet (js-call decoy :address) "port"))) "\n"))))
+      (js-call (nativeGet globalThis.process "stdout") :write
+        (str (JSON/stringify (js-object :pid (nativeGet globalThis.process "pid") :port (nativeGet server "port"))) "\n")))))

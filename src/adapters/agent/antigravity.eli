@@ -77,7 +77,7 @@
            (status (cond ((= run-state "RUN_STATE_IDLE") "CASCADE_RUN_STATUS_IDLE")
                      ((= run-state "RUN_STATE_RUNNING") "CASCADE_RUN_STATUS_RUNNING")
                      (t "CASCADE_RUN_STATUS_UNKNOWN"))))
-      (js-object :annotations (nativeGet entry "annotations") :summary "" :status status
+      (js-object :annotations (nativeGet entry "annotations") :summary (nativeGet state "summary" "") :status status
         :trajectoryMetadata meta :workspaces (nativeGet meta "workspaces") :stored_history t)))
   (import "./antigravity-endpoint.eli" createAntigravityEndpointResolver)
   (defun createAntigravityPort (config host)
@@ -154,11 +154,16 @@
                             (= (nativeTypeOf dir) "string") (isAbsolute dir)
                             (not (= dir (nativeGet endpoint "directory"))))
                      (str "antigravity-workspace-" (hashValue dir))
-                     (nativeGet endpoint "workspace_ref"))))
+                     (nativeGet endpoint "workspace_ref")))
+               (custom (nativeGet (nativeGet row "annotations") "title"))
+               (summary (nativeGet row "summary"))
+               (title (cond ((and (= (nativeTypeOf custom) "string") (> (js-length custom) 0)) custom)
+                        ((and (= (nativeTypeOf summary) "string") (> (js-length summary) 0)) summary)
+                        (t "Antigravity"))))
           (js-object :tool "antigravity" :surface "desktop" :native_namespace (nativeGet endpoint "native_namespace")
             :native_session_id id :instance_id (nativeGet endpoint "instance_id") :instance_epoch epoch
             :workspace_ref ws :directory dir
-            :title (nativeGet (nativeGet row "annotations") "title" (nativeGet row "summary" "Antigravity"))
+            :title title
             :runtime_state (cascadeState (nativeGet row "status")) :live_receiver t
             :visibility (js-array "live") :coverage "partial" :evidence_level "native_protocol"
             :capabilities antigravityCapabilities))))

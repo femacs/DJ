@@ -19,15 +19,11 @@
       (when child (js-call child :kill "SIGTERM") (await (nativeGet child "exited")) (put state :child nil))))
   (defasync startReceiver (state round)
     (await (stopReceiver state))
-    (let* ((root (nativeGet state "root")) (cert (resolve root (str "cert-" round ".pem")))
-           (key (resolve root (str "key-" round ".pem")))
-           (ssl (Bun/spawn (js-array "openssl" "req" "-x509" "-newkey" "rsa:2048"
-             "-nodes" "-keyout" key "-out" cert "-days" "1" "-subj" "/CN=localhost" "-addext" "subjectAltName=DNS:localhost,IP:127.0.0.1")
-             (js-object :stdout "ignore" :stderr "ignore")))
+    (let* ((root (nativeGet state "root"))
            (file (resolve root "receiver.json")))
-      (unless (= (await (nativeGet ssl "exited")) 0) (throw (new globalThis.Error "fixture certificate generation failed")))
       (put state :token (str "fixture-desktop-csrf-" round))
-      (writeFileSync file (JSON/stringify (js-object :cert cert :key key :token (nativeGet state "token")
+      (writeFileSync file (JSON/stringify (js-object :token (nativeGet state "token")
+        :decoy_non_http t
         :workspace (js-call (pathToFileURL root) :toString) :received (resolve root "received.jsonl"))))
       (let* ((child (Bun/spawn (js-array (nativeGet globalThis.process "execPath")
                      "dist-tests/tests/support/antigravity-receiver.mjs" file)
@@ -49,8 +45,8 @@
            (state (js-object :root root :child nil :ambiguous false :credential_reads 0))
            (helper (resolve root "process-info")))
       (mkdirSync root (js-object :recursive t :mode 448))
-      ;; Emulate only executable/birth metadata. PIDs, listeners, TLS, CSRF,
-      ;; HTTP and the persistent Core are real and owned by this test.
+      ;; Emulate only executable/birth metadata. PIDs, listeners, HTTP, CSRF
+      ;; and the persistent Core are real and owned by this test.
       (writeFileSync helper (str "#!/usr/bin/env python3\nimport json,sys\nd=json.load(open("
         (JSON/stringify (resolve root "process.json")) "))\nr=next((v for v in d.values() if v['pid']==int(sys.argv[1])),None)\nif r is None: sys.exit(1)\nprint(json.dumps(r))\n"))
       (chmodSync helper 448)
@@ -58,8 +54,8 @@
         (await (startReceiver state 1))
         (let* ((endpoint (js-object :tool "antigravity" :instance_id "ag-existing" :native_namespace "ag-native"
                  :ownership "existing" :endpoint_ref "native-ag" :directory root :workspace_ref "ws-ag" :workspace_scope "instance"
-                 :instance_epoch "configured-old" :base_url "https://127.0.0.1:1"
-                 :process_binding (js-object :pid 1 :process_birth "old" :process_helper_ref helper :certificate_sha256 (js-call "0" :repeat 64))))
+                 :instance_epoch "configured-old" :base_url "http://127.0.0.1:1"
+                 :process_binding (js-object :pid 1 :process_birth "old" :process_helper_ref helper)))
                (port (createAntigravityPort (js-object :endpoints (js-array endpoint)) (js-object
                  :antigravity_discovery_command (async (file args context)
                    (cond

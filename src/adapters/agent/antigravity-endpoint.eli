@@ -1,7 +1,7 @@
 (module dj.adapters.agent.antigravity-endpoint
   (import "../../core/native.eli" nativeGet nativeTypeOf)
   (import "./desktop-transport.eli" desktopError)
-  (import "./native-local.eli" trustedProcessHelper processProof localCertificate antigravityRpc)
+  (import "./native-local.eli" trustedProcessHelper processEpoch processProof antigravityRpc)
   (import "./local-endpoint-resolver.eli" processRows tcpListenerPorts createLocalEndpointResolver)
   ;; Secrets belong to this port's memory, never to endpoint projections or SQLite.
   ;; Discovery plugs Antigravity's language-server identity into the shared resolver.
@@ -53,18 +53,17 @@
               (let ((i 0))
                 (while (< i (js-length ports))
                   (let* ((candidate (Object/assign (js-object) endpoint (js-object
-                           :base_url (str "https://127.0.0.1:" (aref ports i))
+                           :base_url (str "http://127.0.0.1:" (aref ports i))
                            :process_binding (js-object :pid pid :process_birth (nativeGet proof "birth") :process_helper_ref helper))))
                          (bounded (Object/assign (js-object) context (js-object :instance_epoch nil
-                           :deadline (Math/min (nativeGet context "deadline" (+ (performance/now) 10000)) (+ (performance/now) 700))))))
+                           :deadline (Math/min (nativeGet context "deadline" (+ (performance/now) 10000)) (+ (performance/now) 700)))))
+                         (credential (js-object :csrf_token token)))
                     (try
-                      (let* ((certificate (await (localCertificate candidate bounded)))
-                             (credential (js-object :csrf_token token :certificate_pem (nativeGet certificate "certificate_pem"))))
-                        (put (nativeGet candidate "process_binding") :certificate_sha256 (nativeGet certificate "certificate_sha256"))
-                        (let ((response (await (antigravityRpc candidate "GetAllCascadeTrajectories" (js-object :excludeSubtrajectories t) bounded credential))))
-                          (when (and (nativeGet (nativeGet response "data") "trajectorySummaries")
-                            (= (nativeTypeOf (nativeGet (nativeGet response "data") "trajectorySummaries")) "object"))
-                            (js-call matches :push (js-object :endpoint candidate :credential credential)))))
+                      (let ((response (await (antigravityRpc candidate "GetAllCascadeTrajectories" (js-object :excludeSubtrajectories t) bounded credential
+                                               (processEpoch "antigravity" pid (nativeGet proof "birth") (nativeGet proof "executable") nil (nativeGet candidate "base_url"))))))
+                        (when (and (nativeGet (nativeGet response "data") "trajectorySummaries")
+                          (= (nativeTypeOf (nativeGet (nativeGet response "data") "trajectorySummaries")) "object"))
+                          (js-call matches :push (js-object :endpoint candidate :credential credential))))
                       (catch unavailable nil)))
                   (setq i (1+ i))))
               (unless (= (js-length matches) 1) (throw (desktopError "native_listener_ambiguous")))

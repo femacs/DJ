@@ -9,6 +9,7 @@
   (import "../core/limits.eli" limits)
   (import "../core/instructions.eli" instructionPolicySchema)
   (import "../policy/principals.eli" credentialDigest)
+  (import "../adapters/agent/native-local.eli" antigravityBaseUrl)
   (import "../adapters/agent/cursor-native.eli" cursorNativeUrl)
   (import "../people/registry.eli" identityKey)
   (import "../application/operations.eli" specSchema predicateSchema distributionSchema contextPolicySchema ruleEventKindsSchema)
@@ -184,7 +185,7 @@
         :native_session_id id
         :process_binding
         (obj (js-object :pid (js-object :type "integer" :minimum 1)
-          :process_birth id :process_helper_ref id :certificate_sha256 id :executable_ref id
+          :process_birth id :process_helper_ref id :executable_ref id
           :parent_pid (js-object :type "integer" :minimum 1) :parent_birth id :parent_executable_ref id
           :entry_ref id :package_ref id)
           (js-array "pid" "process_birth" "process_helper_ref"))
@@ -544,11 +545,12 @@
                                (not (nativeGet endpoint "control_manifest_path"))
                                (if (= tool "antigravity")
                                  (and (nativeGet endpoint "base_url")
-                                      (nativeGet (nativeGet endpoint "process_binding") "certificate_sha256")
                                       (not (nativeGet endpoint "socket_path")) (not (nativeGet endpoint "registry_path")))
                                  (and (nativeGet endpoint "socket_path") (nativeGet endpoint "registry_path")
                                       (nativeGet endpoint "native_session_id") (not (nativeGet endpoint "base_url")))))
-                    (throw (new globalThis.TypeError "Native endpoint requires an exact existing process, receiver and workspace"))))
+                    (throw (new globalThis.TypeError "Native endpoint requires an exact existing process, receiver and workspace")))
+                  (when (= tool "antigravity")
+                    (antigravityBaseUrl (nativeGet endpoint "base_url"))))
                 (when (= tool "pi")
                   (unless (and (nativeGet endpoint "manifest_path") (nativeGet endpoint "directory")
                                (nativeGet endpoint "workspace_ref")
