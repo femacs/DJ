@@ -4,7 +4,7 @@
 
 ## 成品与依赖
 
-通过 `bun install --frozen-lockfile` 取得锁定的 Eliscript 0.1.5 与 Bun 依赖。执行 `bun run build:tools`、`bun run build`，再运行 `bun run package:directory`。打包器校验已安装编译器和当前源码、产物摘要，只写入新的私有目录包。详见[开发与打包](https://github.com/liuchong/dj/blob/master/docs/guides/development.md)。
+通过 `bun install --frozen-lockfile` 取得锁定的 Eliscript 0.1.6 与 Bun 依赖。执行 `bun run build:tools`、`bun run build`，再运行 `bun run package:directory`。打包器校验已安装编译器和当前源码、产物摘要，只写入新的私有目录包。详见[开发与打包](https://github.com/femacs/DJ/blob/master/docs/guides/development.md)。
 
 目录包含 `bin/dj`、`connectors/codex/{launch-mcp.sh,mcp.mjs,control.mjs}`、`libexec/{dj-codex-loader,dj-process-info}`（macOS）、`dist/src/{service/main,interfaces/cli,interfaces/mcp,library}.mjs` 及共享 chunks/source map、`dist/build-identity.json`、Skill、两份配置示例、项目 `LICENSE`、第三方 `licenses/` 和 `package-manifest.json`。manifest 记录 build_id、相对文件摘要、固定编译器身份、Bun 版本和生产依赖。SDK/Ajv/语言运行时被打入 ESM；成品不带构建器、测试、编译器、Emacs、node_modules、账号或数据库。source map 的源码名称转换为包内逻辑路径。
 
@@ -16,7 +16,7 @@ DJ 要求 SQLite 3.51.3 或更新版本以包含 WAL 修复。系统版本低于
 
 Bridge 未启用时不自动修改开关。可显式选择 `native_api` 连接已运行 Cursor 3.27.14 的本机 Inspector；列表只列精确窗口、工作区中已加载的 local 会话；对明确的已有 ID，可经本机仓库加载该工作区的既有 local 记录后核对、读取或提交，不能加载未知、归档或其他工作区记录。加载本身不提交输入、不创建对话或启动 AI 进程，临时引用随请求释放。配置中的 `process_id`、`process_origin`（原进程 performance.timeOrigin）和 `workspace_id` 必须由可信操作员发现，重启后重新核对。仅允许 `http://127.0.0.1:PORT`，不接受远端、重定向或认证信息嵌入 URL。该 endpoint 不同时设置 manifest_path/control_manifest_path；无需 history_database，因为消息从原生运行态读取。
 
-Inspector 是高权限本机调试入口：只有已授权的专用实例才配置。manage_inspector=true 时，由 DJ 按需开启原进程的 Inspector，操作后自动关闭；需提供 process_birth 和 process_helper_ref，后者指向包内 libexec/dj-process-info。helper 是只读 macOS 进程元数据程序，成品已编译，无需运行时编译器。它核对同用户原进程及信号处理器；已有调试端口不抢占、不关闭。默认端口必须为 9229，进程变化或版本不匹配时明确不可用，不回退 CLI，不重启客户端。实际订阅、独立 recipient 和回复的授权要求保持不变。详见 [本机接口记录](https://github.com/liuchong/dj/blob/master/docs/adapters/cursor-native.md)。
+Inspector 是高权限本机调试入口：只有已授权的专用实例才配置。manage_inspector=true 时，由 DJ 按需开启原进程的 Inspector，操作后自动关闭；需提供 process_birth 和 process_helper_ref，后者指向包内 libexec/dj-process-info。helper 是只读 macOS 进程元数据程序，成品已编译，无需运行时编译器。它核对同用户原进程及信号处理器；已有调试端口不抢占、不关闭。默认端口必须为 9229，进程变化或版本不匹配时明确不可用，不回退 CLI，不重启客户端。实际订阅、独立 recipient 和回复的授权要求保持不变。详见 [本机接口记录](https://github.com/femacs/DJ/blob/master/docs/adapters/cursor-native.md)。
 
 Cursor 主动调用 DJ 的 MCP/API 不依赖 Inspector，不触发上述开启/关闭流程。开发构建需要本机 C 编译器编译只读进程元数据宿主胶水，最终目录包无需 C 编译器。
 
@@ -26,7 +26,7 @@ Cursor 主动调用 DJ 的 MCP/API 不依赖 Inspector，不触发上述开启/�
 
 先由可信操作员创建根目录与 `run`、`state`、`secrets`、所需 `workspaces` 子目录，目录 0700、配置/凭据 0600。将 `config/service.example.json` 复制为私有 `service.json` 后，只保留本次获准连接/实例/profile；把占位 chat/thread/project/session/workspace 改为原生读取所得事实。使用不同随机token为operator管理面与普通local-ai调用面建立私有 `credential_ref` 文件，秘密只进受保护文件，不放命令参数、日志、仓库或给其他 Agent 的提示词。Telegram token 与 OpenCode Basic JSON 也仅通过所示 credential_ref 读取。
 
-Lark/飞书实时连接显式配置 source_delivery=events、event_app_id、event_subject_id、event_scope 及 credential_ref。应用密钥文件保存 app_id/app_secret，直接连接官方 WebSocket；本人发送另外使用已授权 OAuth 文件与 user_identity 锚点。所有消息读写直接使用官方 HTTPS API，不依赖 SDK、外部 IM CLI 或桌面。详见[IM 接入](https://github.com/liuchong/dj/blob/master/docs/adapters/im.md)。示例全部为占位值，managed_profiles 必须为空。
+Lark/飞书实时连接显式配置 source_delivery=events、event_app_id、event_subject_id、event_scope 及 credential_ref。应用密钥文件保存 app_id/app_secret，直接连接官方 WebSocket；本人发送另外使用已授权 OAuth 文件与 user_identity 锚点。所有消息读写直接使用官方 HTTPS API，不依赖 SDK、外部 IM CLI 或桌面。详见[IM 接入](https://github.com/femacs/DJ/blob/master/docs/adapters/im.md)。示例全部为占位值，managed_profiles 必须为空。
 
 客户端复制 `config/client.example.json`，普通本机AI共用local-ai身份和私有profile；operator profile单独保存，仅给管理操作使用。需要为特定接收会话配置受限主体时，由管理员按 `service.example.json` 的 `target_constraint` 授予 `delivery.inspect: ["self"]`、`operation.inspect: ["self"]` 及精确绑定同一 `{tool, native_namespace, native_session_id}` 的 `session.rules.read`/`session.rules.manage`，在 `0700` 目录下建立 `0600` token 与专用 profile，并将这一行专用 profile 路径（不含 token）由原对话或经用户明确授权且持该目标 `session.rules.manage` 权限的安装方在保留原有正文与 `reply_routes` 前提下保存至该对话私有 `session.rules` 并读回（不入公开仓库，不混同于运行时 `delivery.complete` 的原接收主体门禁）；同一 OS UID 下的 `0600` 只防其他用户读取并隔离默认配置，不宣称隔离同 UID 其他进程，实际权限边界由服务侧主体门禁保证。AI自行核对准确原生目标并登记，一个身份允许多个接收对话。CLI与MCP共用profile，参数只传文件引用，不传token。
 
@@ -90,7 +90,7 @@ Claude Code and Antigravity use existing local receivers via `dj native configur
 
 目录包的 `LICENSE` 是 DJ 自有代码与文档的 [One Public License 1.0](https://license.pub/1pl/) 完整文本；`licenses/` 与 manifest 中的 dependencies 保留第三方依赖各自许可，不被项目许可证替代。
 
-需要用户级 launchd 常驻运行时，参考[macOS 服务配置](https://github.com/liuchong/dj/blob/master/docs/guides/macos-service.md)。固定 label 为 `dev.dispatch-junction.local`；打包不自动安装或启用它。故障定位见[排查指南](https://github.com/liuchong/dj/blob/master/docs/guides/troubleshooting.md)。
+需要用户级 launchd 常驻运行时，参考[macOS 服务配置](https://github.com/femacs/DJ/blob/master/docs/guides/macos-service.md)。固定 label 为 `dev.dispatch-junction.local`；打包不自动安装或启用它。故障定位见[排查指南](https://github.com/femacs/DJ/blob/master/docs/guides/troubleshooting.md)。
 
 ## 配置固定接线
 

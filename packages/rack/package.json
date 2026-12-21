@@ -16,7 +16,7 @@
   ],
   "sideEffects": false,
   "peerDependencies": {
-    "eliscript": "0.1.5"
+    "eliscript": "0.1.6"
   },
   "license": "LicenseRef-1PL",
   "scripts": {

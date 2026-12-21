@@ -10,13 +10,13 @@
   },
   "compiler": {
     "package": "eliscript",
-    "version": "0.1.5",
-    "source_repository": "https://github.com/liuchong/eliscript",
-    "source_commit": "7a274a5aece4e6be4c19462ffae6606f2aaaaaa4",
+    "version": "0.1.6",
+    "source_repository": "https://github.com/femacs/eliscript",
+    "source_commit": "6d2cff9dfa0567be81a3a90beee1aca2ab42c833",
     "entry": "bootstrap/host/project-cli.mjs",
     "file_count": 831,
-    "files_sha256": "35f18c4424b9ed17b67c0c55ab7d01156634212531ed8886ec1232c45ccd52b5",
-    "stage3_sha256": "10eba88377c09ccfac50b20f2e1fc0dfb6f43234b138d2bcb5523ce563fa3d92",
-    "artifact_sha256": "a42d771c6007a2b1abe1f5ddd1b17a698ebfddda52ca4b113755baaa29f31df4"
+    "files_sha256": "be33002f5e4272d4730eb204d99e44e615a4c7605a14c294fb0a1ed65cd5042a",
+    "stage3_sha256": "cf51da950a3a22f1f4f8fcf8f0948623bd90e55323ee88948b3129ea7d4761fd",
+    "artifact_sha256": "58c685e85f608067f361fa2205c474c5cf1b9a57b61e9654b67598c85e4e38a6"
   }
 }

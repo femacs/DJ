@@ -7,4 +7,4 @@
 - actions: message.recall/edit、message.action.get、message.reaction.list/add/remove 可用；平台限制编辑撤回作者，reaction_id=emoji:user_id只能撤当前身份自己的表情。列表可能不含全部反应者。
 - completion: delivery.working/complete、message.acknowledge/get 共用；working=keyboard，知道了=eyes。结束或无需回复必须完成处理，DJ持久清理工作表情，不与已阅叠加。
 - limits: Socket Mode与HTTP补收分别记录，HTTP默认60秒/页，不保证旧未知thread及离线表情重建；429按Retry-After，缺scope如实返回。未知发送结果先查台账，不重发；不把client_msg_id当exactly-once。
-- setup: [仓库配置与权限](https://github.com/liuchong/dj/blob/master/docs/guides/slack.md)；部署时由操作员准备私有app_token和access_token。安装Skill不自动获得Slack权限，不创建Slack应用或自动加群。
+- setup: [仓库配置与权限](https://github.com/femacs/DJ/blob/master/docs/guides/slack.md)；部署时由操作员准备私有app_token和access_token。安装Skill不自动获得Slack权限，不创建Slack应用或自动加群。

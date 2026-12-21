@@ -13,7 +13,7 @@
   <link rel="icon" href="pages/assets/dj-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="pages/site.css">
   <script type="importmap">
-    {"imports":{"eliscript/":"https://cdn.jsdelivr.net/npm/eliscript@0.1.5/","eliscript/browser":"https://cdn.jsdelivr.net/npm/eliscript@0.1.5/browser/host.mjs"}}
+    {"imports":{"eliscript/":"https://cdn.jsdelivr.net/npm/eliscript@0.1.6/","eliscript/browser":"https://cdn.jsdelivr.net/npm/eliscript@0.1.6/browser/host.mjs"}}
   </script>
 </head>
 <body>
@@ -21,7 +21,7 @@
   <div class="top-strip" aria-hidden="true"><span>消息进场 · 对话接棒 · 原路回响</span><span>DISPATCH JUNCTION · NO MODEL INSIDE</span></div>
   <header class="site-header shell">
     <a class="brand" href="#" aria-label="DJ 首页"><img src="pages/assets/dj-mark.svg" width="46" height="46" alt=""><span>DJ<span class="brand-sub">DISPATCH JUNCTION</span></span></a>
-    <nav aria-label="主导航"><a href="#mixer">上手打碟</a><a href="#features">看点本事</a><a href="#start">接线开场</a><a class="nav-github" href="https://github.com/liuchong/dj">GitHub ↗</a></nav>
+    <nav aria-label="主导航"><a href="#mixer">上手打碟</a><a href="#features">看点本事</a><a href="#start">接线开场</a><a class="nav-github" href="https://github.com/femacs/DJ">GitHub ↗</a></nav>
   </header>
 
   <main id="main">
@@ -31,7 +31,7 @@
         <div class="hero-wordmark" aria-hidden="true">DJ<span class="wordmark-dot">!</span><span class="wordmark-side">DISPATCH<br>JUNCTION</span></div>
         <h1 id="hero-title">消息一响，<br><span>Agent 上场。</span></h1>
         <p class="hero-description">群里一句 @，或点一个指定表情，原对话接棒。把 IM 消息按订阅规则，送进<strong>正在用的 AI 会话</strong>；上下文一起带上，回复回到原来的地方。</p>
-        <div class="hero-actions"><a class="button button-lime" href="#start">接线，开场 <span>↗</span></a><a class="button button-ghost" href="https://github.com/liuchong/dj/blob/master/docs/delivery.md">先看使用指南 <span>→</span></a></div>
+        <div class="hero-actions"><a class="button button-lime" href="#start">接线，开场 <span>↗</span></a><a class="button button-ghost" href="https://github.com/femacs/DJ/blob/master/docs/delivery.md">先看使用指南 <span>→</span></a></div>
         <div class="hero-notes"><span>◆ 本机常驻</span><span>◆ 按规则分发</span><span>◆ DJ 自己不调用模型</span></div>
       </div>
       <div class="hero-art" aria-label="双唱盘消息调音台插画">
@@ -80,24 +80,24 @@
     <section class="section shell" id="features" aria-labelledby="features-title">
       <div class="section-heading"><div><p class="eyebrow">02 / 这台设备，有点本事</p><h2 id="features-title">场子可以热，<br><em>路由必须稳。</em></h2></div><p>热闹交给消息。<br>身份、规则和投递，交给 DJ。</p></div>
       <div class="feature-grid">
-        <article class="feature-card"><span class="feature-number">01</span><div class="feature-icon">@</div><h3>谁的消息，要不要接？</h3><p>每个会话一条订阅，用多个规则分支组合 @、私聊、表情标记、引用和话题。来源默认涵盖有权读取的群聊和私聊。</p><a href="https://github.com/liuchong/dj/blob/master/docs/specs/0035-single-line-subscriptions.md">订阅怎么设 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">02</span><div class="feature-icon">↔</div><h3>送到原来的那场对话。</h3><p>按工具、实例和原生会话精确定位，通过已有进程接口投递。支持的工具忙时也能追加消息，积压有界连续入队；原生受理和模型完成分开观察。</p><a href="https://github.com/liuchong/dj/blob/master/docs/agent-control-plane.md">会话怎么找 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">03</span><div class="feature-icon">≋</div><h3>上下文，不掉拍。</h3><p>历史、引用和话题一起提供。Lark 的图片、音视频、文件和受支持的云文档，可随消息附上本机路径或补取引用。</p><a href="https://github.com/liuchong/dj/blob/master/docs/specs/0034-message-attachments.md">附件怎么接 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">04</span><div class="feature-icon">↩</div><h3>谁被 @，谁来回。</h3><p>DJ 按原生证据固定回复身份和原话题，直接引用优先于较弱的参与历史，真正身份冲突不交给AI猜。AI 决定是否、何时回复，普通输出不自动外发。</p><a href="https://github.com/liuchong/dj/blob/master/docs/specs/0005-mention-replies.md">回复怎么走 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">05</span><div class="feature-icon">TD</div><h3>想退场，DJ记得住。</h3><p>TD/退订自动存入SQLite，停止向该人回复和新增表情，来信仍正常触发。仅用户明确要求时，单条强制发送才临时豁免。</p><a href="https://github.com/liuchong/dj/blob/master/docs/guides/recipient-preferences.md">收件人怎么选 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">06</span><div class="feature-icon">⟳</div><h3>持续或按需收件。</h3><p>每个 IM 账号都能选择持续收件，或只在有有效订阅时收件。断网或 DJ 重启后，沿断点补收订阅有效期间的消息，范围取决于平台权限和保留期限。</p><a href="https://github.com/liuchong/dj/blob/master/docs/guides/im-connection-mode.md">设置收件模式 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">07</span><div class="feature-icon">×</div><h3>多路混音，各走各线。</h3><p>Lark/飞书与Slack共用消息分发。AI自主订阅，也能由管理员把多个账号固定接到指定对话；同一来源可以同时通知Codex、OpenCode等多个准确对话，无需先迁移或退订；默认附上同事件订阅者，是否协作由AI决定。</p><a href="https://github.com/liuchong/dj/blob/master/docs/specs/0027-many-to-many-subscribers.md">多路怎么接 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">08</span><div class="feature-icon">◉</div><h3>状态，一眼看见。</h3><p>macOS菜单栏可选装DJ控制器，查看状态、启动或停止原服务。退出控制器，服务照常运行；不安装也能独立使用DJ。</p><a href="https://github.com/liuchong/dj/blob/master/docs/guides/macos-service.md">后台怎么开 ↗</a></article>
-        <article class="feature-card"><span class="feature-number">09</span><div class="feature-icon">＋</div><h3>开新场，也有自己的接口。</h3><p>AI 指定工具、实例与工作区，DJ 创建对话，可带明确的首条消息，也能修改标题；Cursor 可受控重启，原工作由 AI 依据会话快照续接。Codex、Cursor、OpenCode、Antigravity、Claude Desktop 和 Pi 按已有宿主能力接通；创建和送达分别核对，AI 也可用自身其他能力继续完成。</p><a href="https://github.com/liuchong/dj/blob/master/docs/specs/0030-native-session-creation.md">新对话怎么开 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">01</span><div class="feature-icon">@</div><h3>谁的消息，要不要接？</h3><p>每个会话一条订阅，用多个规则分支组合 @、私聊、表情标记、引用和话题。来源默认涵盖有权读取的群聊和私聊。</p><a href="https://github.com/femacs/DJ/blob/master/docs/specs/0035-single-line-subscriptions.md">订阅怎么设 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">02</span><div class="feature-icon">↔</div><h3>送到原来的那场对话。</h3><p>按工具、实例和原生会话精确定位，通过已有进程接口投递。支持的工具忙时也能追加消息，积压有界连续入队；原生受理和模型完成分开观察。</p><a href="https://github.com/femacs/DJ/blob/master/docs/agent-control-plane.md">会话怎么找 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">03</span><div class="feature-icon">≋</div><h3>上下文，不掉拍。</h3><p>历史、引用和话题一起提供。Lark 的图片、音视频、文件和受支持的云文档，可随消息附上本机路径或补取引用。</p><a href="https://github.com/femacs/DJ/blob/master/docs/specs/0034-message-attachments.md">附件怎么接 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">04</span><div class="feature-icon">↩</div><h3>谁被 @，谁来回。</h3><p>DJ 按原生证据固定回复身份和原话题，直接引用优先于较弱的参与历史，真正身份冲突不交给AI猜。AI 决定是否、何时回复，普通输出不自动外发。</p><a href="https://github.com/femacs/DJ/blob/master/docs/specs/0005-mention-replies.md">回复怎么走 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">05</span><div class="feature-icon">TD</div><h3>想退场，DJ记得住。</h3><p>TD/退订自动存入SQLite，停止向该人回复和新增表情，来信仍正常触发。仅用户明确要求时，单条强制发送才临时豁免。</p><a href="https://github.com/femacs/DJ/blob/master/docs/guides/recipient-preferences.md">收件人怎么选 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">06</span><div class="feature-icon">⟳</div><h3>持续或按需收件。</h3><p>每个 IM 账号都能选择持续收件，或只在有有效订阅时收件。断网或 DJ 重启后，沿断点补收订阅有效期间的消息，范围取决于平台权限和保留期限。</p><a href="https://github.com/femacs/DJ/blob/master/docs/guides/im-connection-mode.md">设置收件模式 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">07</span><div class="feature-icon">×</div><h3>多路混音，各走各线。</h3><p>Lark/飞书与Slack共用消息分发。AI自主订阅，也能由管理员把多个账号固定接到指定对话；同一来源可以同时通知Codex、OpenCode等多个准确对话，无需先迁移或退订；默认附上同事件订阅者，是否协作由AI决定。</p><a href="https://github.com/femacs/DJ/blob/master/docs/specs/0027-many-to-many-subscribers.md">多路怎么接 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">08</span><div class="feature-icon">◉</div><h3>状态，一眼看见。</h3><p>macOS菜单栏可选装DJ控制器，查看状态、启动或停止原服务。退出控制器，服务照常运行；不安装也能独立使用DJ。</p><a href="https://github.com/femacs/DJ/blob/master/docs/guides/macos-service.md">后台怎么开 ↗</a></article>
+        <article class="feature-card"><span class="feature-number">09</span><div class="feature-icon">＋</div><h3>开新场，也有自己的接口。</h3><p>AI 指定工具、实例与工作区，DJ 创建对话，可带明确的首条消息，也能修改标题；Cursor 可受控重启，原工作由 AI 依据会话快照续接。Codex、Cursor、OpenCode、Antigravity、Claude Desktop 和 Pi 按已有宿主能力接通；创建和送达分别核对，AI 也可用自身其他能力继续完成。</p><a href="https://github.com/femacs/DJ/blob/master/docs/specs/0030-native-session-creation.md">新对话怎么开 ↗</a></article>
       </div>
     </section>
 
-    <section class="connection-section" aria-labelledby="connections-title"><div class="shell connections-inner"><div><p class="eyebrow">同一张台，多种接法</p><h2 id="connections-title">你的工具，<br>照样是主角。</h2></div><div class="tool-list"><span>Codex</span><span>Cursor</span><span>Claude Code</span><span>OpenCode</span><span>Pi</span><span>Antigravity</span><span>Kimi</span><span>DSH</span><span>OpenClaw</span><span>Hermes</span><p>按各工具已有接口接入，各工具与IM的实现、真实接线和待验证项分开说明，见<a href="https://github.com/liuchong/dj/blob/master/docs/release-scope.md">能力范围 ↗</a>。</p></div></div></section>
+    <section class="connection-section" aria-labelledby="connections-title"><div class="shell connections-inner"><div><p class="eyebrow">同一张台，多种接法</p><h2 id="connections-title">你的工具，<br>照样是主角。</h2></div><div class="tool-list"><span>Codex</span><span>Cursor</span><span>Claude Code</span><span>OpenCode</span><span>Pi</span><span>Antigravity</span><span>Kimi</span><span>DSH</span><span>OpenClaw</span><span>Hermes</span><p>按各工具已有接口接入，各工具与IM的实现、真实接线和待验证项分开说明，见<a href="https://github.com/femacs/DJ/blob/master/docs/release-scope.md">能力范围 ↗</a>。</p></div></div></section>
 
     <section class="section shell" id="start" aria-labelledby="start-title">
       <div class="section-heading"><div><p class="eyebrow">03 / 线接好，就开场</p><h2 id="start-title">给你的 Agent，<br><em>插上消息线。</em></h2></div><p>使用目录包里的 dj，接入本机服务。<br>配置与授权，按你自己的范围来。<br>不会手动配置？把仓库和接线要求交给AI。</p></div>
       <div class="start-grid">
-        <ol class="start-steps"><li><span>1</span><div><h3>装好服务，核对身份。</h3><p>按交付指南准备私有配置，确认服务状态和普通AI调用身份；各对话自行核对原生ID、登记并订阅。</p></div></li><li><span>2</span><div><h3>给 Agent 装上 Skill。</h3><p>预览安装位置，再选择 MCP、CLI 或 GEPO 接口。MCP 随安装更新刷新工具目录；Agent 通过 Skill 了解订阅、读取和回复。</p></div></li><li><span>3</span><div><h3>订阅你关心的信号。</h3><p>动态接入的飞书机器人默认按需。先提交第一条有效订阅，再用 <code>connection.probe</code> 确认收件状态。消息已到却没通知，去看<a href="https://github.com/liuchong/dj/blob/master/docs/guides/troubleshooting.md#已收消息但没有通知-ai">收件、订阅与投递排查 ↗</a>。</p></div></li></ol>
+        <ol class="start-steps"><li><span>1</span><div><h3>装好服务，核对身份。</h3><p>按交付指南准备私有配置，确认服务状态和普通AI调用身份；各对话自行核对原生ID、登记并订阅。</p></div></li><li><span>2</span><div><h3>给 Agent 装上 Skill。</h3><p>预览安装位置，再选择 MCP、CLI 或 GEPO 接口。MCP 随安装更新刷新工具目录；Agent 通过 Skill 了解订阅、读取和回复。</p></div></li><li><span>3</span><div><h3>订阅你关心的信号。</h3><p>动态接入的飞书机器人默认按需。先提交第一条有效订阅，再用 <code>connection.probe</code> 确认收件状态。消息已到却没通知，去看<a href="https://github.com/femacs/DJ/blob/master/docs/guides/troubleshooting.md#已收消息但没有通知-ai">收件、订阅与投递排查 ↗</a>。</p></div></li></ol>
         <div class="code-panel"><div class="code-top"><span>PATCH BAY / 接口选择</span><span>✦</span></div><div class="interface-tabs" role="tablist" aria-label="查看接入示例"><button role="tab" id="tab-cli" aria-selected="true" aria-controls="panel-cli" data-interface="cli" type="button">CLI</button><button role="tab" id="tab-mcp" aria-selected="false" aria-controls="panel-mcp" data-interface="mcp" tabindex="-1" type="button" disabled>MCP</button><button role="tab" id="tab-gepo" aria-selected="false" aria-controls="panel-gepo" data-interface="gepo" tabindex="-1" type="button" disabled>GEPO</button></div>
           <div class="interface-panel" id="panel-cli" role="tabpanel" aria-labelledby="tab-cli"><p>先检查服务，再预览 Skill 安装。</p><pre><code id="code-cli">dj status --json
 
@@ -120,13 +120,13 @@ POST /session/list
           <div class="code-bottom"><span id="copy-status" role="status" aria-live="polite">CLI · 预览不会修改配置</span><button id="copy-code" type="button" disabled>复制示例 ↗</button></div>
         </div>
       </div>
-      <div class="start-links"><a href="https://github.com/liuchong/dj/blob/master/docs/delivery.md">完整交付与使用指南 <span>↗</span></a><a href="https://github.com/liuchong/dj/blob/master/skills/dj/SKILL.md">让 AI 读 DJ Skill <span>↗</span></a><a href="https://github.com/liuchong/dj/blob/master/docs/index.md">全部技术文档 <span>↗</span></a></div>
+      <div class="start-links"><a href="https://github.com/femacs/DJ/blob/master/docs/delivery.md">完整交付与使用指南 <span>↗</span></a><a href="https://github.com/femacs/DJ/blob/master/skills/dj/SKILL.md">让 AI 读 DJ Skill <span>↗</span></a><a href="https://github.com/femacs/DJ/blob/master/docs/index.md">全部技术文档 <span>↗</span></a></div>
     </section>
 
-    <section class="closing shell"><span class="closing-star" aria-hidden="true">✹</span><p>全场消息，各就各位。</p><h2>下一条，<span>接上！</span></h2><a class="button button-dark" href="https://github.com/liuchong/dj">去 GitHub，认识 DJ <span>↗</span></a><span class="closing-small">DROP THE MESSAGE. START THE SESSION.</span></section>
+    <section class="closing shell"><span class="closing-star" aria-hidden="true">✹</span><p>全场消息，各就各位。</p><h2>下一条，<span>接上！</span></h2><a class="button button-dark" href="https://github.com/femacs/DJ">去 GitHub，认识 DJ <span>↗</span></a><span class="closing-small">DROP THE MESSAGE. START THE SESSION.</span></section>
   </main>
 
-  <footer class="site-footer shell"><a class="brand" href="#"><img src="pages/assets/dj-mark.svg" width="36" height="36" alt="DJ"><span>DISPATCH JUNCTION</span></a><p>DJ 负责路由，AI 负责判断。</p><div><a href="pages/site.eli">Eliscript 源码</a><a href="https://github.com/liuchong/dj/blob/master/docs/status.md">项目状态 ↗</a><a href="https://license.pub/1pl/">1PL</a><button id="motion-toggle" type="button" aria-pressed="false" disabled>暂停动效</button></div></footer>
+  <footer class="site-footer shell"><a class="brand" href="#"><img src="pages/assets/dj-mark.svg" width="36" height="36" alt="DJ"><span>DISPATCH JUNCTION</span></a><p>DJ 负责路由，AI 负责判断。</p><div><a href="pages/site.eli">Eliscript 源码</a><a href="https://github.com/femacs/DJ/blob/master/docs/status.md">项目状态 ↗</a><a href="https://license.pub/1pl/">1PL</a><button id="motion-toggle" type="button" aria-pressed="false" disabled>暂停动效</button></div></footer>
   <noscript><p class="noscript-note">JavaScript 未启用，页面与文档链接可正常阅读；交互演示需要在浏览器中加载 Eliscript。</p></noscript>
   <script type="text/eliscript" src="pages/site.eli"></script>
   <script type="module">
