@@ -1,0 +1,383 @@
+(module dj.adapters.agent.che-daemon
+  (import "../../core/native.eli" nativeGet nativeTypeOf nativeSetTimeout nativeClearTimeout)
+  (import "../../core/types.eli" utf8Bytes hashValue)
+  (import "../../core/limits.eli" limits)
+  (import "../../lifecycle/workspaces.eli" creationWorkspace)
+  (import "../../delivery/envelope.eli" encodeAgentInput)
+  (import "../../host/bun/response.eli" readJson)
+  (import "./native-local.eli" ownedJson metadataCommand)
+  (import "node:path" isAbsolute)
+
+  (defconst input-limit 262144)
+  (defconst cheCapabilities
+    (Object/freeze (js-object
+                     :session_list "supported"
+                     :session_messages "supported"
+                     :session_probe "supported"
+                     :session_create "supported"
+                     :session_rename "supported"
+                     :creation_model_selection "supported"
+                     :session_send "supported"
+                     :start_idle "supported"
+                     :message_during_run "supported"
+                     :instance_epoch_refresh "supported"
+                     :instance_start "unsupported"
+                     :instance_stop "unsupported"
+                     :native_idempotency "supported"
+                     :lookup_send "unsupported"
+                     :lookup_create "unsupported"
+                     :observe "unsupported"
+                     :max_input_frame_bytes input-limit)))
+
+  (defun localCheUrl (text)
+    (let ((url (new globalThis.URL text)))
+      (unless (and (= (nativeGet url "protocol") "http:")
+                   (js-call (js-array "127.0.0.1" "localhost" "[::1]") :includes (nativeGet url "hostname"))
+                   (= (nativeGet url "username") "")
+                   (= (nativeGet url "password") ""))
+        (throw (new globalThis.TypeError "CH.E daemon requires a local loopback HTTP origin")))
+      url))
+
+  (defasync processOwner (pid url context generation)
+    (unless (and (Number/isSafeInteger pid) (> pid 0))
+      (throw (new globalThis.Error "Invalid CH.E daemon PID")))
+    (let* ((line (js-call (await (metadataCommand "/bin/ps" (js-array "-p" (str pid) "-o" "uid=,lstart=,comm=") context)) :trim))
+           (uid (aref (js-call line :split (new globalThis.RegExp "\\s+")) 0))
+           (ports (await (metadataCommand "/usr/sbin/lsof" (js-array "-nP" "-a" "-p" (str pid) "-iTCP" "-sTCP:LISTEN" "-Fn") context)))
+           (port (nativeGet (localCheUrl url) "port")))
+      (unless (and (= uid (str (js-call globalThis.process :getuid)))
+                   (js-call (js-call ports :split "\n") :some (lambda (entry)
+                     (and (js-call entry :startsWith "n")
+                          (js-call (js-array (str "n127.0.0.1:" port) (str "n[::1]:" port) (str "n*:" port)) :includes entry)))))
+        (throw (new globalThis.Error "CH.E daemon listener owner mismatch")))
+      (str "che_" (hashValue (js-array pid line generation)))))
+
+  (defun stringId (value)
+    (and (= (nativeTypeOf value) "string") (> (js-length value) 0)))
+
+  (defun nativeSession (endpoint row epoch)
+    (let* ((sid (nativeGet row "session_id"))
+           (directory (or (nativeGet row "cwd") (nativeGet endpoint "directory")))
+           (base (nativeGet endpoint "directory"))
+           (valid-dir (and (= (nativeTypeOf directory) "string") (isAbsolute directory))))
+      (when (and (stringId sid)
+                 valid-dir
+                 (or (= (nativeGet endpoint "workspace_scope") "instance") (= directory base)))
+        (let* ((ws (if (= directory base)
+                       (nativeGet endpoint "workspace_ref")
+                     (str "che-workspace-" (hashValue directory))))
+               (state (let ((rs (nativeGet row "runtime_state" "idle")))
+                        (if (js-call (js-array "idle" "busy" "waiting_permission" "unknown") :includes rs)
+                            rs
+                          "idle")))
+               (live-recv (not (= (nativeGet row "live_receiver") false)))
+               (title-raw (nativeGet row "title"))
+               (title (if (= (nativeTypeOf title-raw) "string") title-raw ""))
+               (prov (nativeGet row "provider"))
+               (model (nativeGet row "model")))
+          (js-object
+            :tool "che"
+            :surface "cli"
+            :native_namespace (nativeGet endpoint "native_namespace")
+            :native_session_id sid
+            :instance_id (nativeGet endpoint "instance_id")
+            :instance_epoch epoch
+            :workspace_ref ws
+            :directory directory
+            :title title
+            :runtime_state state
+            :live_receiver live-recv
+            :coverage "covered"
+            :visibility (if live-recv (js-array "history" "live") (js-array "history"))
+            :evidence_level "native_protocol"
+            :capabilities cheCapabilities
+            :model_selection (js-object
+                               :provider_id (if (stringId prov) prov nil)
+                               :model_id (if (stringId model) model nil)))))))
+
+  (defun extractEntryText (payload)
+    (cond
+      ((= (nativeTypeOf payload) "string") payload)
+      ((and payload (= (nativeTypeOf payload) "object"))
+       (cond
+         ((= (nativeTypeOf (nativeGet payload "content")) "string") (nativeGet payload "content"))
+         ((= (nativeTypeOf (nativeGet payload "text")) "string") (nativeGet payload "text"))
+         ((Array/isArray (nativeGet payload "content"))
+          (js-call
+            (js-call
+              (js-call (nativeGet payload "content") :filter
+                (lambda (part) (and (= (nativeGet part "type") "text") (= (nativeTypeOf (nativeGet part "text")) "string"))))
+              :map (lambda (part) (nativeGet part "text")))
+            :join "\n"))
+         (t "")))
+      (t "")))
+
+  (defun projectMessageEntry (entry)
+    (let* ((etype (nativeGet entry "type"))
+           (id (nativeGet entry "id"))
+           (text (extractEntryText (nativeGet entry "payload"))))
+      (when (and (js-call (js-array "user" "assistant") :includes etype)
+                 (stringId id)
+                 (stringId text))
+        (js-object :native_message_id id :role etype :text text))))
+
+  (defun unavailablePage ()
+    (js-object :items (js-array) :coverage "partial" :complete false :next_cursor nil))
+
+  (defun createCheDaemonPort (config host)
+    (let* ((endpoints (nativeGet config "endpoints" (js-array)))
+           (closed false)
+           (capabilities cheCapabilities)
+           (endpointFor nil)
+           (rpcCall nil)
+           (connect nil)
+           (listSessions nil))
+      (setq endpointFor (lambda (target)
+        (let ((rows (js-call endpoints :filter (lambda (e)
+                      (and (= (nativeGet e "instance_id") (nativeGet target "instance_id"))
+                           (or (not (nativeGet target "native_namespace"))
+                               (= (nativeGet e "native_namespace") (nativeGet target "native_namespace"))))))))
+          (unless (= (js-length rows) 1)
+            (throw (new globalThis.Error "Exact CH.E daemon endpoint required")))
+          (aref rows 0))))
+      (setq rpcCall (async (client method params context &optional expected-gen on-sent)
+        (when closed
+          (throw (new globalThis.Error "CH.E daemon adapter closed")))
+        (let* ((url (new globalThis.URL "/rpc" (nativeGet client "url")))
+               (controller (new globalThis.AbortController))
+               (parent (nativeGet context "abort_signal"))
+               (abort (lambda () (js-call controller :abort)))
+               (remaining (- (nativeGet context "deadline" (+ (js-call (nativeGet host "clock") :monoNow) 15000))
+                             (js-call (nativeGet host "clock") :monoNow)))
+               (timer nil)
+               (headers (js-object
+                          :authorization (str "Bearer " (nativeGet client "token"))
+                          :content-type "application/json"
+                          :accept "application/json"))
+               (body (JSON/stringify (js-object
+                                       :jsonrpc "2.0"
+                                       :id (str "dj-" (js-call (nativeGet host "clock") :monoNow))
+                                       :method method
+                                       :params (or params (js-object))))))
+          (localCheUrl (js-call url :toString))
+          (unless (> remaining 0)
+            (throw (new globalThis.Error "CH.E daemon deadline")))
+          (when (nativeGet parent "aborted")
+            (throw (new globalThis.Error "CH.E daemon cancelled")))
+          (when (stringId expected-gen)
+            (put headers "X-Che-Generation" expected-gen))
+          (try
+            (setq timer (nativeSetTimeout abort remaining))
+            (when parent
+              (js-call parent :addEventListener "abort" abort (js-object :once t)))
+            (when on-sent (funcall on-sent))
+            (let* ((response (await (js-call (nativeGet host "http") :fetch url
+                                      (js-object :method "POST" :headers headers :body body
+                                        :signal (nativeGet controller "signal") :redirect "error"))))
+                   (status (nativeGet response "status"))
+                   (wire (await (readJson response (nativeGet limits "native_response_max_bytes")))))
+              (if (and (nativeGet response "ok") (not (nativeGet wire "error")))
+                  (js-object :ok t :status status :result (nativeGet wire "result"))
+                (js-object :ok false :status status :error (nativeGet wire "error"))))
+            (finally
+              (when timer (nativeClearTimeout timer))
+              (when parent (js-call parent :removeEventListener "abort" abort)))))))
+      (setq connect (async (endpoint context)
+        (let* ((file (nativeGet endpoint "daemon_file"))
+               (state (when file (await (ownedJson file t))))
+               (creds (when (and (not file) (nativeGet endpoint "credential_ref"))
+                        (await (js-call (nativeGet host "credentials") :resolve (nativeGet endpoint "credential_ref")))))
+               (url (if state
+                        (or (nativeGet state "url")
+                            (str "http://" (nativeGet state "host" "127.0.0.1") ":" (nativeGet state "port")))
+                      (nativeGet endpoint "base_url")))
+               (token (if state
+                          (nativeGet state "token")
+                        (or (nativeGet creds "token") (nativeGet creds "password")))))
+          (localCheUrl url)
+          (unless (stringId token)
+            (throw (new globalThis.Error "CH.E daemon token unavailable")))
+          (let* ((client (js-object :url url :token token))
+                 (h (await (funcall rpcCall client "health" (js-object) context)))
+                 (info (nativeGet h "result"))
+                 (pid (nativeGet info "pid"))
+                 (gen (nativeGet info "generation")))
+            (unless (and (nativeGet h "ok")
+                         (= (nativeGet info "ok") t)
+                         (Number/isSafeInteger pid)
+                         (stringId gen)
+                         (or (not state) (= pid (nativeGet state "pid"))))
+              (throw (new globalThis.Error "CH.E daemon health mismatch")))
+            (let ((epoch (if (nativeGet endpoint "skip_process_owner")
+                             (str "che_" (hashValue (js-array pid gen)))
+                           (await (processOwner pid url context gen)))))
+              (put client :pid pid)
+              (put client :generation gen)
+              (put client :epoch epoch)
+              client)))))
+      (setq listSessions (async (scope cursor budget context)
+        (try
+          (let* ((selected (js-call endpoints :filter (lambda (e)
+                             (or (not (nativeGet scope "instance_ids"))
+                                 (js-call (nativeGet scope "instance_ids") :includes (nativeGet e "instance_id"))))))
+                 (index (nativeGet cursor "endpoint_index" 0))
+                 (endpoint (aref selected index))
+                 (limit (Math/max 1 (Math/min 100 (nativeGet budget "max_records" 100)))))
+            (if (not endpoint)
+                (js-object :items (js-array) :coverage "covered" :complete t :next_cursor nil)
+              (let* ((client (await (funcall connect endpoint context)))
+                     (offset (nativeGet cursor "native_cursor" 0))
+                     (resp (await (funcall rpcCall client "session.list"
+                                    (js-object :cursor offset :limit limit) context)))
+                     (res (nativeGet resp "result"))
+                     (rows (nativeGet res "sessions" (js-array)))
+                     (items (js-array))
+                     (has-more (= (nativeGet res "has_more") t))
+                     (next-cur (nativeGet res "next_cursor" nil)))
+                (unless (and (nativeGet resp "ok") (Array/isArray rows))
+                  (throw (new globalThis.Error "CH.E session.list unavailable")))
+                (js-call rows :forEach (lambda (row)
+                  (let ((record (nativeSession endpoint row (nativeGet client "epoch"))))
+                    (when (and record
+                               (not (js-call (nativeGet scope "visibility" (js-array)) :includes "desktop-open"))
+                               (or (not (nativeGet scope "workspace_refs"))
+                                   (js-call (nativeGet scope "workspace_refs") :includes (nativeGet record "workspace_ref"))))
+                      (js-call items :push record)))))
+                (js-object
+                  :items items
+                  :coverage "covered"
+                  :complete (and (not has-more) (= (1+ index) (js-length selected)))
+                  :next_cursor (cond
+                                 ((and has-more (Number/isSafeInteger next-cur))
+                                  (js-object :endpoint_index index :native_cursor next-cur))
+                                 ((< (1+ index) (js-length selected))
+                                  (js-object :endpoint_index (1+ index)))
+                                 (t nil))))))
+          (catch _err (unavailablePage)))))
+      (js-object
+        :capabilities capabilities
+        :close (lambda () (setq closed t))
+        :probeInstance (async (instance context)
+          (try
+            (let* ((e (funcall endpointFor instance))
+                   (c (await (funcall connect e context))))
+              (js-object
+                :state "ready"
+                :native_namespace (nativeGet e "native_namespace")
+                :instance_epoch (nativeGet c "epoch")
+                :evidence_level "native_protocol"))
+            (catch _err (js-object :state "offline" :evidence_level "none"))))
+        :probe (async (target binding context)
+          (try
+            (let* ((e (funcall endpointFor binding))
+                   (c (await (funcall connect e context)))
+                   (resp (await (funcall rpcCall c "session.get"
+                                  (js-object :session_id (nativeGet target "native_session_id")) context)))
+                   (record (when (nativeGet resp "ok")
+                             (nativeSession e (nativeGet resp "result") (nativeGet c "epoch")))))
+              (if record record
+                (js-object :runtime_state "offline" :live_receiver false :reason "che_session_unavailable")))
+            (catch _err (js-object :runtime_state "offline" :live_receiver false :reason "che_daemon_unavailable"))))
+        :listSessions listSessions
+        :discover (async (scope page context)
+          (await (funcall listSessions
+                   (js-object :instance_ids (js-array (nativeGet page "instance_id")) :visibility (js-array scope))
+                   (nativeGet page "cursor")
+                   (js-object :max_records 100)
+                   context)))
+        :readMessages (async (session cursor budget context)
+          (try
+            (let* ((e (funcall endpointFor session))
+                   (c (await (funcall connect e context)))
+                   (sid (nativeGet session "native_session_id"))
+                   (limit (Math/max 1 (Math/min 200 (nativeGet budget "max_records" 50))))
+                   (max-bytes (nativeGet budget "max_bytes" 1048576))
+                   (cur-val (nativeGet cursor "native_cursor" 0))
+                   (resp (await (funcall rpcCall c "session.page"
+                                  (js-object :session_id sid :cursor cur-val :limit limit) context)))
+                   (res (nativeGet resp "result"))
+                   (entries (nativeGet res "entries" (js-array))))
+              (unless (and (nativeGet resp "ok") (Array/isArray entries))
+                (throw (new globalThis.Error "CH.E session.page unavailable")))
+              (let* ((items (js-call (js-call entries :map projectMessageEntry) :filter (lambda (r) r)))
+                     (has-more (= (nativeGet res "has_more") t))
+                     (next-cur (nativeGet res "next_cursor" nil)))
+                (when (> (utf8Bytes (JSON/stringify items)) max-bytes)
+                  (throw (new globalThis.Error "CH.E history budget exceeded")))
+                (js-object
+                  :items items
+                  :coverage "covered"
+                  :complete (not has-more)
+                  :next_cursor (when (and has-more (Number/isSafeInteger next-cur))
+                                 (js-object :native_session_id sid :instance_epoch (nativeGet c "epoch") :native_cursor next-cur)))))
+            (catch _err (unavailablePage))))
+        :create (async (instance workspace key context)
+          (let ((sent false))
+            (try
+              (let* ((e (funcall endpointFor instance))
+                     (c (await (funcall connect e context)))
+                     (resolved (creationWorkspace instance (js-object :workspace_ref workspace :directory (nativeGet context "directory" nil)) nil))
+                     (directory (nativeGet (nativeGet resolved "data") "directory"))
+                     (title (nativeGet context "title"))
+                     (sel (nativeGet context "model_selection")))
+                (unless (and (nativeGet resolved "ok") directory (= (nativeGet c "epoch") (nativeGet instance "instance_epoch")))
+                  (throw (new globalThis.Error "CH.E creation target changed")))
+                (let ((params (js-object :cwd directory :idempotency_key key)))
+                  (when (stringId title) (put params :title title))
+                  (when (and sel (stringId (nativeGet sel "provider_id")))
+                    (put params :provider (nativeGet sel "provider_id")))
+                  (when (and sel (stringId (nativeGet sel "model_id")))
+                    (put params :model (nativeGet sel "model_id")))
+                  (let* ((resp (await (funcall rpcCall c "session.create" params context (nativeGet c "generation") (lambda () (setq sent t)))))
+                         (record (when (nativeGet resp "ok")
+                                   (nativeSession e (nativeGet resp "result") (nativeGet c "epoch")))))
+                    (unless record
+                      (throw (new globalThis.Error "CH.E creation unconfirmed")))
+                    (js-object :state "ready" :creation_key key :session record :evidence_level "native_protocol"))))
+              (catch _err (js-object :state (if sent "unknown" "failed") :definite_not_sent (not sent))))))
+        :rename (async (session title context)
+          (let* ((e (funcall endpointFor session))
+                 (c (await (funcall connect e context)))
+                 (sid (nativeGet session "native_session_id"))
+                 (resp (await (funcall rpcCall c "session.rename"
+                                (js-object :session_id sid :title title) context (nativeGet c "generation"))))
+                 (record (when (nativeGet resp "ok")
+                           (nativeSession e (nativeGet resp "result") (nativeGet c "epoch")))))
+            (js-object :state (if (and record (= (nativeGet record "title") title)) "ready" "unknown")
+              :session record :evidence_level "native_protocol")))
+        :submit (async (binding envelope mode key context)
+          (let ((sent false))
+            (try
+              (let* ((e (funcall endpointFor binding))
+                     (c (await (funcall connect e context)))
+                     (sid (nativeGet binding "native_session_id"))
+                     (input (encodeAgentInput "che" envelope key))
+                     (text (nativeGet (nativeGet input "value") "text"))
+                     (probe-resp (await (funcall rpcCall c "session.get" (js-object :session_id sid) context)))
+                     (srow (nativeGet probe-resp "result"))
+                     (rstate (nativeGet srow "runtime_state" "idle")))
+                (unless (and (= (nativeGet c "epoch") (nativeGet binding "instance_epoch"))
+                             (nativeGet probe-resp "ok")
+                             (<= (nativeGet input "frame_bytes") input-limit)
+                             (or (and (= mode "steer") (js-call (js-array "idle" "busy") :includes rstate))
+                                 (and (= mode "start_idle") (= rstate "idle"))))
+                  (throw (new globalThis.Error "CH.E session not sendable")))
+                (let* ((rpc-method (if (= rstate "busy") "run.steer" "run.start"))
+                       (params (if (= rstate "busy")
+                                   (js-object :session_id sid :text text :idempotency_key key)
+                                 (js-object :session_id sid :prompt text :idempotency_key key)))
+                       (resp (await (funcall rpcCall c rpc-method params context (nativeGet c "generation") (lambda () (setq sent t))))))
+                  (if (nativeGet resp "ok")
+                      (let ((res (nativeGet resp "result")))
+                        (js-object
+                          :state "accepted"
+                          :kind "accepted"
+                          :native_ref (or (nativeGet res "run_id") sid)
+                          :evidence_level "native_protocol"))
+                    (if (= (nativeGet resp "status") 409)
+                        (js-object :state "failed" :retryable false :definite_not_sent t :reason "stale_generation")
+                      (js-object :state "unknown" :definite_not_sent false)))))
+              (catch _err (js-object :state (if sent "unknown" "failed")
+                            :retryable (not sent) :definite_not_sent (not sent)))))))))
+
+  (export localCheUrl projectMessageEntry createCheDaemonPort))

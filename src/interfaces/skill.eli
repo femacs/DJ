@@ -17,6 +17,7 @@
     :claude (js-object :user ".claude/skills" :project ".claude/skills")
     :openclaw (js-object :user ".openclaw/skills" :project "skills")
     :hermes (js-object :user ".hermes/skills")
+    :che (js-object :user ".che/skills" :project ".che/skills")
     :opencode (js-object :user ".config/opencode/skills" :project ".opencode/skills")
     :pi (js-object :user ".agents/skills" :project ".agents/skills")
     :kimi (js-object :user ".agents/skills" :project ".agents/skills")
@@ -24,7 +25,7 @@
     :antigravity (js-object :user ".gemini/config/skills" :project ".agents/skills")
     :agy (js-object :user ".gemini/antigravity-cli/skills" :project ".agents/skills"))))
   (defconst skillHelp
-    "dj skill targets\ndj skill install|check --target TOOL --scope user|project [--project DIRECTORY] [--update] [--dry-run]\ndj skill config --target TOOL --client-profile FILE [--mcp-url LOCAL_URL] [--server-name NAME] [--no-control] [--tools LIST]\ndj skill hooks --target codex|cursor --client-profile FILE --agent ID [--group ID]\nTargets: dj (shared Skill directory), agents, codex, cursor, claude, opencode, pi, kimi, dsh, antigravity, agy, openclaw, hermes.\nCopies the complete bundled dj Skill. Different existing files or links are conflicts unless install --update explicitly refreshes an existing Markdown Skill directory. Config/hooks print snippets only; no client configuration changes or Agent starts.\n")
+    "dj skill targets\ndj skill install|check --target TOOL --scope user|project [--project DIRECTORY] [--update] [--dry-run]\ndj skill config --target TOOL --client-profile FILE [--mcp-url LOCAL_URL] [--server-name NAME] [--no-control] [--tools LIST]\ndj skill hooks --target codex|cursor --client-profile FILE --agent ID [--group ID]\nTargets: dj (shared Skill directory), agents, codex, cursor, claude, opencode, pi, kimi, dsh, antigravity, agy, openclaw, hermes, che.\nCopies the complete bundled dj Skill. Different existing files or links are conflicts unless install --update explicitly refreshes an existing Markdown Skill directory. Config/hooks print snippets only; no client configuration changes or Agent starts.\n")
   (defasync fileInfo (path)
     (try (await (lstat path))
       (catch error (if (= (nativeGet error "code") "ENOENT") nil (throw error)))))
@@ -209,6 +210,7 @@
         ((= target "openclaw") (js-object :mcp (js-object :servers
           (namedEntry name (Object/assign endpoint (js-object :transport "streamable-http"))))))
         ((= target "hermes") (js-object :mcp_servers (namedEntry name endpoint)))
+        ((= target "che") (js-object :mcp_servers (namedEntry name (Object/assign endpoint (js-object :transport "http")))))
         ((= target "claude") (js-object :mcpServers (namedEntry name (Object/assign endpoint (js-object :type "http")))))
         ((js-call (js-array "antigravity" "agy") :includes target)
           (js-object :mcpServers (namedEntry name (js-object :serverUrl value :headers headers))))
@@ -234,6 +236,7 @@
                :command (js-call (js-array command) :concat args) :enabled t))))
              ((= target "openclaw") (js-object :mcp (js-object :servers (namedEntry name server))))
              ((= target "hermes") (js-object :mcp_servers (namedEntry name server)))
+             ((= target "che") (js-object :mcp_servers (namedEntry name (Object/assign server (js-object :transport "stdio")))))
              ((js-call (js-array "dj" "agents" "pi" "dsh") :includes target) nil)
              (t (js-object :mcpServers (namedEntry name server))))))
       (success (js-object :target target :format (if (= target "codex") "toml" "json")

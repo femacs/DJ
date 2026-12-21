@@ -1,5 +1,6 @@
 (module dj.service.config
   (import "../adapters/agent/gateway-channel.eli" localGatewayUrl)
+  (import "../adapters/agent/che-daemon.eli" localCheUrl)
   (import "../core/native.eli" NativeNumber nativeBitAnd nativeGet)
   (import "ajv/dist/2020.js" :default Ajv2020)
   (import "node:path" resolve dirname relative isAbsolute)
@@ -159,7 +160,8 @@
     (obj
       (js-object
         :tool
-        (enumOf "opencode" "pi" "codex" "cursor" "claude" "antigravity" "kimi" "dsh" "openclaw" "hermes")
+        (enumOf "opencode" "pi" "codex" "cursor" "claude" "antigravity" "kimi" "dsh" "openclaw" "hermes" "che")
+        :daemon_file id
         :service_file id
         :desktop_registry_path id
         :server_key id
@@ -509,8 +511,15 @@
                              (not (nativeGet endpoint "process_helper_ref"))))
                   (throw (new globalThis.TypeError "Receiver loading requires a Codex endpoint and both native helpers")))
                 (when (and (nativeGet endpoint "workspace_scope")
-                           (not (js-call (js-array "codex" "antigravity" "opencode" "openclaw" "hermes") :includes tool)))
+                           (not (js-call (js-array "codex" "antigravity" "opencode" "openclaw" "hermes" "che") :includes tool)))
                   (throw (new globalThis.TypeError "workspace_scope is unsupported by this endpoint")))
+                (when (= tool "che")
+                  (unless (and (nativeGet endpoint "directory") (nativeGet endpoint "workspace_ref")
+                               (or (nativeGet endpoint "daemon_file")
+                                   (and (nativeGet endpoint "base_url") (nativeGet endpoint "credential_ref"))))
+                    (throw (new globalThis.TypeError "CH.E daemon requires workspace and either daemon_file or loopback base_url with credential_ref")))
+                  (when (nativeGet endpoint "base_url")
+                    (localCheUrl (nativeGet endpoint "base_url"))))
                 (when (js-call (js-array "openclaw" "hermes") :includes tool)
                   (unless (and (nativeGet endpoint "directory") (nativeGet endpoint "workspace_ref")
                     (nativeGet endpoint "base_url") (nativeGet endpoint "credential_ref"))

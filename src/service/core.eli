@@ -36,6 +36,7 @@
   (import "../connections/intake.eli" connectionMode setConnectionMode)
   (import "../connections/feishu-enrollment.eli" createFeishuEnrollment loadManagedFeishu)
   (import "../adapters/agent/opencode-http.eli" createOpenCodePort)
+  (import "../adapters/agent/che-daemon.eli" createCheDaemonPort)
   (import "../adapters/agent/gateway-port.eli" createGatewayPort)
   (import "../adapters/agent/desktop.eli" createDesktopPort)
   (import "../adapters/agent/pi-native.eli" createPiNativePort)
@@ -256,6 +257,7 @@
     (factories (new globalThis.Map (js-array
       (js-array "openclaw" (lambda (tool selected) (createGatewayPort tool selected ports)))
       (js-array "hermes" (lambda (tool selected) (createGatewayPort tool selected ports)))
+      (js-array "che" (lambda (tool selected) (createCheDaemonPort (js-object :endpoints selected) ports)))
       (js-array "kimi" (lambda (tool selected) (createKimiDshPort tool (js-object :endpoints selected) ports)))
       (js-array "dsh" (lambda (tool selected) (createKimiDshPort tool (js-object :endpoints selected) ports)))
       (js-array "opencode" (lambda (tool selected) (createOpenCodePort (js-object :endpoints selected :profiles (js-array) :existing_only t) ports)))

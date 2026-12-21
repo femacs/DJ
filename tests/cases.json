@@ -30899,6 +30899,52 @@
       "then": "Explicit completion overrides lease_expired without being overwritten again, and config/service.example.json passes validateStructure"
     },
     {
+      "case_id": "T38.che-daemon.integration",
+      "parent_id": "T38",
+      "file": "tests/integration/che-daemon.test.eli",
+      "suite": "integration",
+      "level": "integration",
+      "e2e": false,
+      "applicability": "enabled-positive",
+      "parameters": {},
+      "required_profile": null,
+      "timeout_ms": 15000,
+      "resource_group": "isolated-loopback",
+      "acceptance_ids": [
+        "A01",
+        "A03"
+      ],
+      "requirements": [
+        "SPEC-0006"
+      ],
+      "given": "A loopback mock CH.E daemon HTTP/JSON-RPC server with 0600 daemon.json and mixed idle/busy sessions",
+      "when": "Run probeInstance, paginated listSessions, idempotent create, rename, probe, start_idle submit, busy steer submit, filtered readMessages, post-send corruption, and 409 stale_generation",
+      "then": "Sessions project with surface=cli and capabilities, pagination and idempotency work, 409 marks definite_not_sent=true, and post-send drop marks unknown with definite_not_sent=false"
+    },
+    {
+      "case_id": "T38.che-daemon.unit",
+      "parent_id": "T38",
+      "file": "tests/unit/che-daemon.test.eli",
+      "suite": "unit",
+      "level": "unit",
+      "e2e": false,
+      "applicability": "enabled-positive",
+      "parameters": {},
+      "required_profile": null,
+      "timeout_ms": 5000,
+      "resource_group": "isolated-memory",
+      "acceptance_ids": [
+        "A01",
+        "A03"
+      ],
+      "requirements": [
+        "SPEC-0006"
+      ],
+      "given": "Loopback and invalid URLs, mixed session message entries, a CH.E envelope, and candidate service configs",
+      "when": "Validate localCheUrl, projectMessageEntry, encodeAgentInput for che, and validateStructure for che endpoints",
+      "then": "Only loopback HTTP URLs pass, only non-empty user/assistant text entries project, envelope encodes cleanly, and invalid che configs fail validation"
+    },
+    {
       "case_id": "T40.feishu-enrollment.integration",
       "parent_id": "T40",
       "file": "tests/integration/feishu-enrollment.test.eli",

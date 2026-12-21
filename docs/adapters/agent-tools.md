@@ -17,6 +17,7 @@ DJ 只连接已有进程的原生接口，核对实例、原生会话与工作�
 
 | OpenClaw | 本机 Gateway WebSocket | 核对原生会话键与 ID，投递留在对话；[接线指南](local-gateways.md) |
 | Hermes | 本机后台 WebSocket 和 HTTP | 用持久 ID 接续实时会话，区分运行句柄与历史 ID；[接线指南](local-gateways.md) |
+| CH.E | 本机 loopback HTTP/JSON-RPC Daemon | 校验 `daemon.json`、`pid` 与 `generation`，支持发现、创建、改名、空闲/忙时输入及分页历史；[接线指南](che.md) |
 
 真实验证范围见[项目状态](../status.md)。工具列在表中不表示当前机器存在可投递实例，协议夹具也不替代真实接收证据。
 

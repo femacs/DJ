@@ -1,0 +1,68 @@
+(module dj.tests.unit.che-daemon
+  (import "../../src/core/native.eli" nativeGet)
+  (import "../../src/adapters/agent/che-daemon.eli" localCheUrl projectMessageEntry)
+  (import "../../src/delivery/envelope.eli" encodeAgentInput)
+  (import "../../src/service/config.eli" validateStructure)
+  (import "../support/case.eli" withUnitCase)
+  (import "node:fs" readFileSync)
+  (import "bun:test" expect)
+
+  (withUnitCase "T38.che-daemon.unit" (lambda (unused)
+    ;; localCheUrl accepts loopback HTTP only
+    (js-call (expect (nativeGet (localCheUrl "http://127.0.0.1:4123") "hostname")) :toBe "127.0.0.1")
+    (js-call (expect (nativeGet (localCheUrl "http://localhost:4123") "hostname")) :toBe "localhost")
+    (js-call (expect (nativeGet (localCheUrl "http://[::1]:4123") "hostname")) :toBe "[::1]")
+    (js-call (expect (lambda () (localCheUrl "https://127.0.0.1:4123"))) :toThrow)
+    (js-call (expect (lambda () (localCheUrl "http://example.com:4123"))) :toThrow)
+    (js-call (expect (lambda () (localCheUrl "http://user:pass@127.0.0.1:4123"))) :toThrow)
+
+    ;; projectMessageEntry projects user/assistant string & text-array, filters others
+    (let ((u (projectMessageEntry (js-object :id "m1" :type "user" :payload (js-object :content "hi"))))
+          (a (projectMessageEntry (js-object :id "m2" :type "assistant"
+                                    :payload (js-object :content (js-array
+                                               (js-object :type "text" :text "line1")
+                                               (js-object :type "image" :url "ignored")
+                                               (js-object :type "text" :text "line2"))))))
+          (t-entry (projectMessageEntry (js-object :id "m3" :type "tool_result" :payload (js-object :content "skip"))))
+          (empty (projectMessageEntry (js-object :id "m4" :type "assistant" :payload (js-object :content "")))))
+      (js-call (expect (nativeGet u "native_message_id")) :toBe "m1")
+      (js-call (expect (nativeGet u "role")) :toBe "user")
+      (js-call (expect (nativeGet u "text")) :toBe "hi")
+      (js-call (expect (nativeGet a "text")) :toBe "line1\nline2")
+      (js-call (expect t-entry) :toBeNull)
+      (js-call (expect empty) :toBeNull))
+
+    ;; encodeAgentInput supports tool "che"
+    (let ((encoded (encodeAgentInput "che"
+                     (js-object :schema_version 1 :kind "external_message" :origin "direct"
+                       :allowed_actions (js-array) :content (js-object :type "text" :text "hello che"))
+                     "idem-key-1")))
+      (js-call (expect (nativeGet (nativeGet encoded "value") "text")) :toContain "hello che")
+      (js-call (expect (> (nativeGet encoded "frame_bytes") 0)) :toBe t))
+
+    ;; validateStructure accepts valid che endpoints and rejects invalid ones
+    (let ((base (JSON/parse (readFileSync "config/service.example.json" "utf8"))))
+      (put base :agent_endpoints (js-array
+        (js-object :instance_id "che-file" :tool "che" :native_namespace "che"
+          :ownership "existing" :endpoint_ref "che-file"
+          :workspace_scope "instance" :directory "/tmp/ws" :workspace_ref "che-ws"
+          :daemon_file "/tmp/che/daemon.json")))
+      (js-call (expect (nativeGet (validateStructure base) "ok")) :toBe t)
+      (put base :agent_endpoints (js-array
+        (js-object :instance_id "che-url" :tool "che" :native_namespace "che"
+          :ownership "existing" :endpoint_ref "che-url"
+          :workspace_scope "instance" :directory "/tmp/ws" :workspace_ref "che-ws"
+          :base_url "http://127.0.0.1:4123" :credential_ref "che-token")))
+      (js-call (expect (nativeGet (validateStructure base) "ok")) :toBe t)
+      (put base :agent_endpoints (js-array
+        (js-object :instance_id "che-bad-remote" :tool "che" :native_namespace "che"
+          :ownership "existing" :endpoint_ref "che-bad-remote"
+          :workspace_scope "instance" :directory "/tmp/ws" :workspace_ref "che-ws"
+          :base_url "http://example.com:4123" :credential_ref "che-token")))
+      (js-call (expect (lambda () (validateStructure base))) :toThrow)
+      (put base :agent_endpoints (js-array
+        (js-object :instance_id "che-missing-auth" :tool "che" :native_namespace "che"
+          :ownership "existing" :endpoint_ref "che-missing-auth"
+          :workspace_scope "instance" :directory "/tmp/ws" :workspace_ref "che-ws")))
+      (js-call (expect (lambda () (validateStructure base))) :toThrow))))
+)

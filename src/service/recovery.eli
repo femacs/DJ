@@ -17,7 +17,7 @@
   (import "../connections/configured.eli" configuredConnections)
   (import "../connections/intake.eli" connectionMode)
   (defconst knownTools
-    (js-array "opencode" "pi" "codex" "claude" "cursor" "antigravity" "kimi" "dsh" "openclaw" "hermes"))
+    (js-array "opencode" "pi" "codex" "claude" "cursor" "antigravity" "kimi" "dsh" "openclaw" "hermes" "che"))
   (defun connectionIdentity
     (connection)
     (hashValue

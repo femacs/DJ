@@ -1,0 +1,260 @@
+(module dj.tests.integration.che-daemon
+  (import "../../src/core/native.eli" nativeGet)
+  (import "../../src/host/bun/io.eli" createHostPorts)
+  (import "../../src/adapters/agent/che-daemon.eli" createCheDaemonPort)
+  (import "../support/case.eli" withCase)
+  (import "bun:test" expect)
+  (import "node:fs" mkdirSync writeFileSync rmSync chmodSync)
+  (import "node:path" resolve join)
+
+  (defconst base-dir (resolve ".local/tests/che-daemon-fixture"))
+  (defconst other-dir (resolve ".local/tests/che-daemon-other"))
+  (defconst token "fixture-che-token")
+  (defconst generation "gen-fixture-1")
+
+  (defun cheFixture (requests opts)
+    (let ((sessions (new globalThis.Map))
+          (idemp (new globalThis.Map))
+          (counter 0))
+      (js-call sessions :set "sess-1"
+        (js-object :session_id "sess-1" :cwd base-dir :title "Existing"
+          :provider "deepseek" :model "deepseek-reasoner"
+          :runtime_state "idle" :live_receiver t))
+      (js-call sessions :set "sess-2"
+        (js-object :session_id "sess-2" :cwd other-dir :title "Other ws"
+          :provider "deepseek" :model "deepseek-reasoner"
+          :runtime_state "busy" :active_run_id "run-active" :live_receiver t))
+      (Bun/serve (js-object :hostname "127.0.0.1" :port 0
+        :fetch (async (request)
+          (let* ((url (new globalThis.URL (nativeGet request "url")))
+                 (path (nativeGet url "pathname"))
+                 (auth (js-call (nativeGet request "headers") :get "authorization"))
+                 (hdr-gen (js-call (nativeGet request "headers") :get "x-che-generation")))
+            (cond
+              ((not (= auth (str "Bearer " token)))
+                (new globalThis.Response "unauthorized" (js-object :status 401)))
+              ((not (= path "/rpc"))
+                (new globalThis.Response "not found" (js-object :status 404)))
+              (t
+                (let* ((body (await (js-call request :json)))
+                       (id (nativeGet body "id"))
+                       (method (nativeGet body "method"))
+                       (params (or (nativeGet body "params") (js-object))))
+                  (js-call requests :push (js-object :method method :params params :gen hdr-gen))
+                  (cond
+                    ((and (js-call (js-array "session.create" "session.rename" "run.start" "run.steer") :includes method)
+                          hdr-gen (not (= hdr-gen generation)))
+                      (js-call globalThis.Response :json
+                        (js-object :error (js-object :code 409 :message "stale_generation"))
+                        (js-object :status 409)))
+                    ((and (nativeGet opts "drop_on_send")
+                          (js-call (js-array "run.start" "run.steer") :includes method))
+                      (new globalThis.Response "corrupt-not-json" (js-object :status 502)))
+                    ((= method "health")
+                      (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                        :result (js-object :ok t :pid (nativeGet globalThis.process "pid")
+                                  :cwd base-dir :version "0.1.0" :generation generation))))
+                    ((= method "session.list")
+                      (let* ((all (Array/from (js-call sessions :values)))
+                             (cursor (or (nativeGet params "cursor") 0))
+                             (limit (or (nativeGet params "limit") (js-length all)))
+                             (end (Math/min (js-length all) (+ cursor limit)))
+                             (slice (js-call all :slice cursor end))
+                             (has-more (< end (js-length all))))
+                        (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                          :result (js-object :sessions slice :total (js-length all)
+                                    :cursor cursor :next_cursor (if has-more end nil)
+                                    :has_more has-more)))))
+                    ((= method "session.get")
+                      (let ((row (js-call sessions :get (nativeGet params "session_id"))))
+                        (if row
+                          (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id :result row))
+                          (js-call globalThis.Response :json (js-object :error (js-object :message "not found"))
+                            (js-object :status 400)))))
+                    ((= method "session.create")
+                      (let* ((ikey (nativeGet params "idempotency_key"))
+                             (existing (and ikey (js-call idemp :get ikey))))
+                        (if existing
+                          (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id :result existing))
+                          (progn
+                            (setq counter (1+ counter))
+                            (let ((sid (str "sess-new-" counter)))
+                              (let ((row (js-object :session_id sid
+                                           :cwd (or (nativeGet params "cwd") base-dir)
+                                           :title (or (nativeGet params "title") "")
+                                           :provider (or (nativeGet params "provider") "")
+                                           :model (or (nativeGet params "model") "")
+                                           :runtime_state "idle" :live_receiver t)))
+                                (js-call sessions :set sid row)
+                                (when ikey (js-call idemp :set ikey row))
+                                (js-call globalThis.Response :json
+                                  (js-object :jsonrpc "2.0" :id id :result row))))))))
+                    ((= method "session.rename")
+                      (let ((row (js-call sessions :get (nativeGet params "session_id"))))
+                        (if (not row)
+                          (js-call globalThis.Response :json (js-object :error (js-object :message "not found"))
+                            (js-object :status 400))
+                          (progn
+                            (put row :title (nativeGet params "title"))
+                            (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id :result row))))))
+                    ((= method "session.page")
+                      (let* ((cursor (or (nativeGet params "cursor") 0))
+                             (limit (or (nativeGet params "limit") 50))
+                             (all (js-array
+                                    (js-object :id "e1" :type "user" :payload (js-object :content "hello"))
+                                    (js-object :id "e2" :type "tool_result" :payload (js-object :content "ignored"))
+                                    (js-object :id "e3" :type "assistant"
+                                      :payload (js-object :content (js-array (js-object :type "text" :text "world"))))))
+                             (end (Math/min (js-length all) (+ cursor limit)))
+                             (has-more (< end (js-length all))))
+                        (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                          :result (js-object :entries (js-call all :slice cursor end)
+                                    :total (js-length all) :cursor cursor
+                                    :next_cursor (if has-more end nil) :has_more has-more)))))
+                    ((= method "run.start")
+                      (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                        :result (js-object :run_id "run-started-1"
+                                  :session_id (nativeGet params "session_id") :status "running"))))
+                    ((= method "run.steer")
+                      (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                        :result (js-object :ok t :run_id "run-active" :action "steered"))))
+                    (t
+                      (js-call globalThis.Response :json (js-object :error (js-object :message "unknown"))
+                        (js-object :status 400)))))))))))))
+
+  (withCase "T38.che-daemon.integration" (lambda () nil)
+    (async (unused)
+      (mkdirSync base-dir (js-object :recursive t))
+      (let* ((daemon-file (join base-dir "daemon.json"))
+             (requests (js-array))
+             (opts (js-object :drop_on_send false))
+             (server (cheFixture requests opts))
+             (url (str "http://127.0.0.1:" (nativeGet server "port")))
+             (host (createHostPorts))
+             (endpoint (js-object
+                         :instance_id "che-local"
+                         :tool "che"
+                         :native_namespace "che"
+                         :workspace_scope "instance"
+                         :directory base-dir
+                         :workspace_ref "che-ws-main"
+                         :daemon_file daemon-file
+                         :skip_process_owner t))
+             (port (createCheDaemonPort (js-object :endpoints (js-array endpoint)) host))
+             (context (js-object)))
+        (writeFileSync daemon-file
+          (JSON/stringify (js-object :host "127.0.0.1" :port (nativeGet server "port")
+                            :url url :cwd base-dir :pid (nativeGet globalThis.process "pid")
+                            :token token :generation generation :profile "default")))
+        (chmodSync daemon-file 384)
+        (try
+          ;; 1. probeInstance
+          (let* ((health (await (js-call port :probeInstance endpoint context)))
+                 (epoch (nativeGet health "instance_epoch")))
+            (js-call (expect (nativeGet health "state")) :toBe "ready")
+            (js-call (expect (nativeGet health "evidence_level")) :toBe "native_protocol")
+            (put endpoint :instance_epoch epoch)
+            ;; 2. listSessions pagination + surface/capabilities invariant
+            (let* ((p1 (await (js-call port :listSessions (js-object) nil (js-object :max_records 1) context)))
+                   (p2 (await (js-call port :listSessions (js-object) (nativeGet p1 "next_cursor") (js-object :max_records 1) context))))
+              (js-call (expect (js-length (nativeGet p1 "items"))) :toBe 1)
+              (js-call (expect (nativeGet p1 "complete")) :toBe false)
+              (js-call (expect (nativeGet (aref (nativeGet p1 "items") 0) "surface")) :toBe "cli")
+              (js-call (expect (nativeGet (nativeGet (aref (nativeGet p1 "items") 0) "capabilities") "session_send")) :toBe "supported")
+              (js-call (expect (js-length (nativeGet p2 "items"))) :toBe 1)
+              (js-call (expect (nativeGet p2 "complete")) :toBe t))
+            ;; 3. create + idempotency replay + rename + probe
+            (let ((create-ctx (js-object :title "Created chat" :model_selection (js-object :provider_id "deepseek" :model_id "deepseek-reasoner"))))
+              (let* ((c1 (await (js-call port :create endpoint "che-ws-main" "idem-create-1" create-ctx)))
+                     (c2 (await (js-call port :create endpoint "che-ws-main" "idem-create-1" create-ctx)))
+                     (session (nativeGet c1 "session")))
+                (js-call (expect (nativeGet c1 "state")) :toBe "ready")
+                (js-call (expect (nativeGet (nativeGet c2 "session") "native_session_id")) :toBe (nativeGet session "native_session_id"))
+                (let* ((renamed (await (js-call port :rename session "Renamed chat" context)))
+                       (probed (await (js-call port :probe session endpoint context))))
+                  (js-call (expect (nativeGet renamed "state")) :toBe "ready")
+                  (js-call (expect (nativeGet (nativeGet renamed "session") "title")) :toBe "Renamed chat")
+                  (js-call (expect (nativeGet probed "title")) :toBe "Renamed chat"))
+                ;; 4. submit start_idle on idle session
+                (let* ((envelope (js-object :schema_version 1 :kind "external_message" :origin "direct"
+                                   :allowed_actions (js-array) :content (js-object :type "text" :text "ping")))
+                       (sent-idle (await (js-call port :submit session envelope "start_idle" "idem-send-1" context))))
+                  (js-call (expect (nativeGet sent-idle "state")) :toBe "accepted")
+                  (js-call (expect (nativeGet sent-idle "native_ref")) :toBe "run-started-1"))
+                ;; 5. submit steer on busy session (sess-2)
+                (let* ((busy-session (js-object :instance_id "che-local" :native_namespace "che"
+                                       :instance_epoch epoch :native_session_id "sess-2"))
+                       (envelope (js-object :schema_version 1 :kind "external_message" :origin "direct"
+                                   :allowed_actions (js-array) :content (js-object :type "text" :text "steer now")))
+                       (sent-busy (await (js-call port :submit busy-session envelope "steer" "idem-steer-1" context))))
+                  (js-call (expect (nativeGet sent-busy "state")) :toBe "accepted")
+                  (js-call (expect (nativeGet sent-busy "native_ref")) :toBe "run-active"))
+                ;; 6. readMessages filters non user/assistant entries and paginates
+                (let* ((h1 (await (js-call port :readMessages session nil (js-object :max_records 2) context)))
+                       (h2 (await (js-call port :readMessages session (nativeGet h1 "next_cursor") (js-object :max_records 2) context))))
+                  (js-call (expect (js-length (nativeGet h1 "items"))) :toBe 1)
+                  (js-call (expect (nativeGet (aref (nativeGet h1 "items") 0) "native_message_id")) :toBe "e1")
+                  (js-call (expect (nativeGet h1 "complete")) :toBe false)
+                  (js-call (expect (js-length (nativeGet h2 "items"))) :toBe 1)
+                  (js-call (expect (nativeGet (aref (nativeGet h2 "items") 0) "text")) :toBe "world")
+                  (js-call (expect (nativeGet h2 "complete")) :toBe t))
+                ;; 7. post-send transport corruption -> unknown, definite_not_sent=false
+                (put opts :drop_on_send t)
+                (let* ((envelope (js-object :schema_version 1 :kind "external_message" :origin "direct"
+                                   :allowed_actions (js-array) :content (js-object :type "text" :text "ambiguous")))
+                       (dropped (await (js-call port :submit session envelope "start_idle" "idem-drop-1" context))))
+                  (js-call (expect (nativeGet dropped "state")) :toBe "unknown")
+                  (js-call (expect (nativeGet dropped "definite_not_sent")) :toBe false)))))
+          (finally
+            (js-call port :close)
+            (await (js-call server :stop t))
+            (rmSync base-dir (js-object :recursive t :force t)))))
+      ;; 8. 409 stale_generation -> failed, definite_not_sent=true
+      (mkdirSync base-dir (js-object :recursive t))
+      (let* ((daemon-file (join base-dir "daemon.json"))
+             (requests (js-array))
+             (stale-gen "gen-stale")
+             (server (Bun/serve (js-object :hostname "127.0.0.1" :port 0
+               :fetch (async (request)
+                 (let* ((body (await (js-call request :json)))
+                        (method (nativeGet body "method"))
+                        (id (nativeGet body "id")))
+                   (cond
+                     ((= method "health")
+                       (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                         :result (js-object :ok t :pid (nativeGet globalThis.process "pid") :generation stale-gen))))
+                     ((= method "session.get")
+                       (js-call globalThis.Response :json (js-object :jsonrpc "2.0" :id id
+                         :result (js-object :session_id "sess-1" :cwd base-dir :runtime_state "idle" :live_receiver t))))
+                     ((= method "run.start")
+                       (js-call globalThis.Response :json
+                         (js-object :error (js-object :code 409 :message "stale_generation"))
+                         (js-object :status 409)))
+                     (t (js-call globalThis.Response :json (js-object :error (js-object :message "bad")) (js-object :status 400)))))))))
+             (url (str "http://127.0.0.1:" (nativeGet server "port")))
+             (host (createHostPorts))
+             (endpoint (js-object :instance_id "che-stale" :tool "che" :native_namespace "che"
+                         :workspace_scope "instance" :directory base-dir :workspace_ref "che-ws-main"
+                         :daemon_file daemon-file :skip_process_owner t))
+             (port (createCheDaemonPort (js-object :endpoints (js-array endpoint)) host))
+             (context (js-object)))
+        (writeFileSync daemon-file
+          (JSON/stringify (js-object :host "127.0.0.1" :port (nativeGet server "port")
+                            :url url :cwd base-dir :pid (nativeGet globalThis.process "pid")
+                            :token token :generation stale-gen :profile "default")))
+        (chmodSync daemon-file 384)
+        (try
+          (let* ((health (await (js-call port :probeInstance endpoint context)))
+                 (binding (js-object :instance_id "che-stale" :native_namespace "che"
+                            :instance_epoch (nativeGet health "instance_epoch") :native_session_id "sess-1"))
+                 (envelope (js-object :schema_version 1 :kind "external_message" :origin "direct"
+                             :allowed_actions (js-array) :content (js-object :type "text" :text "old")))
+                 (res (await (js-call port :submit binding envelope "start_idle" "idem-409" context))))
+            (js-call (expect (nativeGet res "state")) :toBe "failed")
+            (js-call (expect (nativeGet res "definite_not_sent")) :toBe t)
+            (js-call (expect (nativeGet res "reason")) :toBe "stale_generation"))
+          (finally
+            (js-call port :close)
+            (await (js-call server :stop t))
+            (rmSync base-dir (js-object :recursive t :force t))))))
+    (lambda (unused) nil)))
