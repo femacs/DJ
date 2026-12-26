@@ -20,6 +20,23 @@ subclass `Service`; Eliscript consumers can use `createService` without requirin
 host class syntax. Tracker metadata preserves the invoking plugin's resource
 ownership while a service method resolves its declared dependencies.
 
+## Live replacement
+
+The active provider may call `await ctx.swap(name, prepare, options)`.
+Preparation receives the next generation and an AbortSignal. Return a value
+or a promise for it. Use asynchronous I/O and release provisional resources on
+abort or rejection. The optional `signal`, owner disposal and the `timeout`
+in milliseconds (default 30000) cancel the wait even if preparation ignores
+the signal. The existing service stays available throughout preparation.
+A health predicate must be a fast, synchronous check. A failed check, a
+concurrent write or a replacement of the original record prevents publication.
+
+Success returns the published generation. The initial generation is 1.
+Consumers retain their previous service while unloading, then acquire the new
+record. Await `ctx.settle()` for these lifecycle operations. Existing plugin
+effects remain owned by their provider. The provider retains responsibility
+for closing external resources it created.
+
 ## Plugin state and ownership
 
 Each activation has a fiber with `uid`, `name`, `ctx`, `rawConfig`,
@@ -61,7 +78,13 @@ changes update existing fibers, removed/disabled entries unload, and replacement
 modules create new fibers. Apply operations are serialized; failure does not
 silently mark the whole tree healthy. A failed activation is reported and remains
 inspectable. Patches replace entry configuration, insert entries, or remove them;
-every inserted id is immediately available to later patches.
+every inserted id is immediately available to later patches. An insertion is
+nonempty and may have one anchor, either before or after. Invalid isolation
+lists are rejected before unloading live entries.
+
+The portable cases in `tests/assembly.json` describe patch order, invalid
+plans, visible service values and generations. Keep a byte-identical fixture
+in each host and run each suite locally when changing the contract.
 
 `settle()` waits for current lifecycle operations, not for missing dependencies
 to appear. `inspect()` returns plugin names, states, dependency names, resource
